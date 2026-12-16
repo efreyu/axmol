@@ -1,25 +1,9 @@
 /****************************************************************************
- Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+ Copyright (c) 2019-present Simdsoft Limited.
 
  https://axmol.dev/
 
- Permission is hereby granted, free of charge, to any person obtaining a copy
- of this software and associated documentation files (the "Software"), to deal
- in the Software without restriction, including without limitation the rights
- to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- copies of the Software, and to permit persons to whom the Software is
- furnished to do so, subject to the following conditions:
-
- The above copyright notice and this permission notice shall be included in
- all copies or substantial portions of the Software.
-
- THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- THE SOFTWARE.
+ SPDX-License-Identifier: MIT
  ****************************************************************************/
 
 #pragma once
@@ -40,20 +24,10 @@ namespace rhi
 
 class GraphicsDevice;
 
-struct SamplerId
-{
-    static constexpr uint16_t INVALID = 0xffff;
-
-    uint16_t value{INVALID};
-
-    constexpr explicit operator bool() const { return value != INVALID; }
-    constexpr bool operator==(const SamplerId&) const = default;
-};
-
 class AX_API SamplerRegistry
 {
 public:
-    static constexpr uint32_t MAX_SAMPLER_COUNT = 256;
+    static constexpr uint16_t MAX_SAMPLER_COUNT = 256;
 
     static SamplerRegistry* getInstance();
     static void destroyInstance();
@@ -125,9 +99,9 @@ public:
      * Registers or finds an unnamed sampler description.
      *
      * @param desc Sampler state description.
-     * @return The matching sampler preset/index.
+     * @return The matching sampler identifier.
      */
-    SamplerPreset::enum_type registerSampler(const SamplerDesc& desc);
+    SamplerId registerSampler(const SamplerDesc& desc);
 
 private:
     void removeAllSamplers();
@@ -138,11 +112,11 @@ private:
     tlx::pod_vector<SamplerDesc> _samplerDescs;
     tlx::string_map<SamplerId> _samplerIdsByName;
 
-    tlx::hash_map<uint32_t, uint32_t> _samplersRegistry;  // legacy desc => sampler index registry
+    tlx::hash_map<uint32_t, SamplerId> _samplersRegistry;  // legacy desc => sampler id registry
 
     GraphicsDevice* _driver{nullptr};
 
-    uint32_t _nextSamplerIndex{0};
+    uint16_t _nextSamplerIndex{0};
 };
 
 // end of _rhi group

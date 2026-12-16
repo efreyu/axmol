@@ -3,31 +3,13 @@ Copyright (c) 2010      Stuart Carnie
 Copyright (c) 2010-2012 cocos2d-x.org
 Copyright (c) 2013-2016 Chukong Technologies Inc.
 Copyright (c) 2017-2018 Xiamen Yaji Software Co., Ltd.
-Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+Copyright (c) 2019-present Simdsoft Limited.
 
 https://axmol.dev/
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
+SPDX-License-Identifier: MIT
 ****************************************************************************/
 #include "axmol/base/Profiling.h"
-
-using namespace std;
 
 namespace ax
 {
@@ -117,7 +99,7 @@ void ProfilingTimer::reset()
     totalTime     = 0;
     minTime       = 100000000;
     maxTime       = 0;
-    _startTime    = chrono::high_resolution_clock::now();
+    _startTime    = std::chrono::high_resolution_clock::now();
 }
 
 void ProfilingBeginTimingBlock(const char* timerName)
@@ -132,13 +114,13 @@ void ProfilingBeginTimingBlock(const char* timerName)
     timer->numberOfCalls++;
 
     // should be the last instruction in order to be more reliable
-    timer->_startTime = chrono::high_resolution_clock::now();
+    timer->_startTime = std::chrono::high_resolution_clock::now();
 }
 
 void ProfilingEndTimingBlock(const char* timerName)
 {
     // should be the 1st instruction in order to be more reliable
-    auto now = chrono::high_resolution_clock::now();
+    auto now = std::chrono::high_resolution_clock::now();
 
     Profiler* p           = Profiler::getInstance();
     ProfilingTimer* timer = p->_activeTimers.at(timerName);
@@ -146,7 +128,7 @@ void ProfilingEndTimingBlock(const char* timerName)
     AXASSERT(timer, "CCProfilingTimer  not found");
 
     int32_t duration =
-        static_cast<int32_t>(chrono::duration_cast<chrono::microseconds>(now - timer->_startTime).count());
+        static_cast<int32_t>(std::chrono::duration_cast<std::chrono::microseconds>(now - timer->_startTime).count());
 
     timer->totalTime += duration;
     timer->_averageTime1 = (timer->_averageTime1 + duration) / 2.0f;

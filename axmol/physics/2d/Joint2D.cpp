@@ -1,27 +1,11 @@
 /****************************************************************************
  Copyright (c) 2013-2016 Chukong Technologies Inc.
  Copyright (c) 2017-2018 Xiamen Yaji Software Co., Ltd.
- Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+ Copyright (c) 2019-present Simdsoft Limited.
 
  https://axmol.dev/
 
- Permission is hereby granted, free of charge, to any person obtaining a copy
- of this software and associated documentation files (the "Software"), to deal
- in the Software without restriction, including without limitation the rights
- to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- copies of the Software, and to permit persons to whom the Software is
- furnished to do so, subject to the following conditions:
-
- The above copyright notice and this permission notice shall be included in
- all copies or substantial portions of the Software.
-
- THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- THE SOFTWARE.
+ SPDX-License-Identifier: MIT
  ****************************************************************************/
 
 #include "axmol/physics/2d/Joint2D.h"
@@ -98,7 +82,7 @@ void Joint2D::detachFromBody()
 {
     if (isAttached())
     {
-        b2DestroyJoint(_jointId, true);
+        b2DestroyJoint(_jointId);
         _jointId      = b2_nullJointId;
         _attachedBody = nullptr;
     }
@@ -331,7 +315,7 @@ void DistanceJoint2D::setLength(float value)
 {
     _restLength = std::clamp<float>(value, phconsts::LinearSlop, phconsts::LinearHuge);
     if (isAttached())
-        b2DistanceJoint_SetLength(_jointId, value);
+        b2DistanceJoint_SetRestLength(_jointId, value);
 }
 
 void DistanceJoint2D::setUseLimits(bool bval)
@@ -353,7 +337,7 @@ void DistanceJoint2D::setLimits(const JointLengthLimit2D& limits)
 
     setUseLimits(true);
     if (isAttached())
-        b2DistanceJoint_SetLengthRange(_jointId, _limits.x, _limits.x);
+        b2DistanceJoint_SetLimits(_jointId, _limits.x, _limits.y);
 }
 
 #    pragma endregion
@@ -427,7 +411,7 @@ void SpringJoint2D::setRestLength(float restLength)
 {
     _restLength = restLength;
     if (isAttached())
-        b2DistanceJoint_SetLength(_jointId, restLength);
+        b2DistanceJoint_SetRestLength(_jointId, restLength);
 }
 
 float SpringJoint2D::getStiffness() const
@@ -542,7 +526,7 @@ void SliderJoint2D::setMotor(const JointMotor2D& motor)
     setUseMotor(true);
     if (isAttached())
     {
-        b2PrismaticJoint_SetMotorSpeed(_jointId, motor.x);
+        b2PrismaticJoint_SetTargetMotorSpeed(_jointId, motor.x);
         b2PrismaticJoint_SetMaxMotorForce(_jointId, motor.y);
     }
 }
@@ -557,17 +541,17 @@ void SliderJoint2D::setLimits(const JointTranslationLimits2D& limits)
 
 float SliderJoint2D::getJointTranslation() const
 {
-    return isAttached() ? b2PrismaticJoint_GetTranslation(_jointId) : 0.0f;
+    return isAttached() ? b2PrismaticJoint_GetCurrentTranslation(_jointId) : 0.0f;
 }
 
 float SliderJoint2D::getJointSpeed() const
 {
-    return isAttached() ? AX_RADIANS_TO_DEGREES(b2PrismaticJoint_GetSpeed(_jointId)) : 0.0f;
+    return isAttached() ? AX_RADIANS_TO_DEGREES(b2PrismaticJoint_GetCurrentSpeed(_jointId)) : 0.0f;
 }
 
 float SliderJoint2D::getMotorForce() const
 {
-    return isAttached() ? b2PrismaticJoint_GetMotorForce(_jointId) : 0.0f;
+    return isAttached() ? b2PrismaticJoint_GetCurrentMotorForce(_jointId) : 0.0f;
 }
 
 #    pragma endregion
@@ -640,7 +624,7 @@ void WheelJoint2D::setMotor(const JointMotor2D& motor)
     setUseMotor(true);
     if (isAttached())
     {
-        b2WheelJoint_SetMotorSpeed(_jointId, MathUtil::radians(motor.x));
+        b2WheelJoint_SetTargetMotorSpeed(_jointId, MathUtil::radians(motor.x));
         b2WheelJoint_SetMaxMotorTorque(_jointId, motor.y);
     }
 }
@@ -679,7 +663,7 @@ void WheelJoint2D::setStiffness(float hertz)
 
 float WheelJoint2D::getMotorTorque() const
 {
-    return isAttached() ? b2WheelJoint_GetMotorTorque(_jointId) : _motor.y;
+    return isAttached() ? b2WheelJoint_GetCurrentMotorTorque(_jointId) : _motor.y;
 }
 
 #    pragma endregion
@@ -752,14 +736,14 @@ void PivotJoint2D::setMotor(const JointMotor2D& motor)
 
     if (isAttached())
     {
-        b2RevoluteJoint_SetMotorSpeed(_jointId, motor.x);
+        b2RevoluteJoint_SetTargetMotorSpeed(_jointId, motor.x);
         b2RevoluteJoint_SetMaxMotorTorque(_jointId, motor.y);
     }
 }
 
 float PivotJoint2D::getMotorTorque() const
 {
-    return isAttached() ? b2RevoluteJoint_GetMotorTorque(_jointId) : 0.0f;
+    return isAttached() ? b2RevoluteJoint_GetCurrentMotorTorque(_jointId) : 0.0f;
 }
 
 void PivotJoint2D::setLimits(const JointAngleLimits2D& limits)
@@ -800,7 +784,7 @@ void PivotJoint2D::setSpringFrequency(float value)
 
 float PivotJoint2D::getReferenceAngle() const
 {
-    return isAttached() ? b2RevoluteJoint_GetAngle(_jointId) : 0.0f;
+    return isAttached() ? b2RevoluteJoint_GetCurrentAngle(_jointId) : 0.0f;
 }
 
 #    pragma endregion
@@ -1030,7 +1014,7 @@ bool TargetJoint2D::attachToBody()
             return false;
 
         _attachedBody->setBodyType(Rigidbody2D::KinematicBody);
-        b2Body_EnableSleep(_attachedBody->internalHandle(), false);
+        b2Body_EnableSleeping(_attachedBody->internalHandle(), false);
 
         b2MotorJointDef jointDef = b2DefaultMotorJointDef();
         configureBaseSettings(jointDef.base);

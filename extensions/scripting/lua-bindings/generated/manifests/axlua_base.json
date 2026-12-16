@@ -523,17 +523,6 @@
       "fields": []
     },
     {
-      "nativeName": "ActionHandle",
-      "qualifiedName": "ax::ActionHandle",
-      "luaName": "ax.ActionHandle",
-      "luaClassName": "ActionHandle",
-      "isAbstract": false,
-      "constructors": [],
-      "bases": [],
-      "methods": [],
-      "fields": []
-    },
-    {
       "nativeName": "ActionInstant",
       "qualifiedName": "ax::ActionInstant",
       "luaName": "ax.ActionInstant",
@@ -5295,6 +5284,37 @@
           "isVariadic": false
         },
         {
+          "nativeName": "drawCornerRect",
+          "luaName": "drawCornerRect",
+          "declaringType": "ax::DrawNode",
+          "returnType": "void",
+          "parameterTypes": [
+            "const ax::Vec2 \u0026",
+            "const ax::Vec2 \u0026",
+            "const ax::Color \u0026",
+            "float",
+            "float",
+            "float",
+            "float",
+            "float",
+            "ax::DrawNode::CornerMode"
+          ],
+          "defaultValues": [
+            null,
+            null,
+            null,
+            "1.0f",
+            "5.0f",
+            "5.0f",
+            "5.0f",
+            "5.0f",
+            "ax::DrawNode::CornerMode::Round"
+          ],
+          "isStatic": false,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
           "nativeName": "drawCubicBezier",
           "luaName": "drawCubicBezier",
           "declaringType": "ax::DrawNode",
@@ -5350,16 +5370,16 @@
             "const ax::Vec2 \u0026",
             "const ax::Color \u0026",
             "float",
-            "ax::DrawNode::EndType",
-            "ax::DrawNode::EndType"
+            "ax::DrawNode::EndStyle",
+            "ax::DrawNode::EndStyle"
           ],
           "defaultValues": [
             null,
             null,
             null,
             "1.0f",
-            "ax::DrawNode::EndType::Round",
-            "ax::DrawNode::EndType::Round"
+            "ax::DrawNode::EndStyle::Round",
+            "ax::DrawNode::EndStyle::Round"
           ],
           "isStatic": false,
           "isConst": false,
@@ -5440,13 +5460,13 @@
             "const ax::Vec2 \u0026",
             "const float",
             "const ax::Color \u0026",
-            "ax::DrawNode::PointType"
+            "ax::DrawNode::PointStyle"
           ],
           "defaultValues": [
             null,
             null,
             null,
-            "ax::DrawNode::PointType::Rect"
+            "ax::DrawNode::PointStyle::Rect"
           ],
           "isStatic": false,
           "isConst": false,
@@ -5533,16 +5553,16 @@
             "const ax::Vec2 \u0026",
             "float",
             "const ax::Color \u0026",
-            "ax::DrawNode::EndType",
-            "ax::DrawNode::EndType"
+            "ax::DrawNode::EndStyle",
+            "ax::DrawNode::EndStyle"
           ],
           "defaultValues": [
             null,
             null,
             null,
             null,
-            "ax::DrawNode::EndType::Round",
-            "ax::DrawNode::EndType::Round"
+            "ax::DrawNode::EndStyle::Round",
+            "ax::DrawNode::EndStyle::Round"
           ],
           "isStatic": false,
           "isConst": false,
@@ -5691,6 +5711,39 @@
             null,
             null,
             "false"
+          ],
+          "isStatic": false,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "drawSolidCornerRect",
+          "luaName": "drawSolidCornerRect",
+          "declaringType": "ax::DrawNode",
+          "returnType": "void",
+          "parameterTypes": [
+            "const ax::Vec2 \u0026",
+            "const ax::Vec2 \u0026",
+            "const ax::Color \u0026",
+            "const ax::Color \u0026",
+            "float",
+            "float",
+            "float",
+            "float",
+            "float",
+            "ax::DrawNode::CornerMode"
+          ],
+          "defaultValues": [
+            null,
+            null,
+            null,
+            null,
+            "1.0f",
+            "5.0f",
+            "5.0f",
+            "5.0f",
+            "5.0f",
+            "ax::DrawNode::CornerMode::Round"
           ],
           "isStatic": false,
           "isConst": false,
@@ -22673,7 +22726,7 @@
         {
           "nativeName": "onPointerScroll",
           "luaName": "onPointerScroll",
-          "fieldType": "std::function\u003Cbool (ax::PointerEvent *)\u003E"
+          "fieldType": "std::function\u003Cvoid (ax::PointerEvent *)\u003E"
         },
         {
           "nativeName": "onPointerUp",
@@ -22921,6 +22974,27 @@
             null,
             null,
             "ax::VertexLayoutKind::Invalid"
+          ],
+          "isStatic": false,
+          "isConst": false,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "loadProgram",
+          "luaName": "loadProgram",
+          "declaringType": "ax::ProgramManager",
+          "returnType": "ax::Program *",
+          "parameterTypes": [
+            "std::string_view",
+            "std::string_view",
+            "ax::VertexLayoutKind",
+            "ax::ProgramManager::LoadPolicy"
+          ],
+          "defaultValues": [
+            null,
+            null,
+            null,
+            null
           ],
           "isStatic": false,
           "isConst": false,
@@ -24765,6 +24839,17 @@
           "luaName": "getScissorInPoints",
           "declaringType": "ax::RenderViewCore",
           "returnType": "ax::Rect",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
+          "nativeName": "getSurfaceHandle",
+          "luaName": "getSurfaceHandle",
+          "declaringType": "ax::RenderViewCore",
+          "returnType": "ax::SurfaceHandle",
           "parameterTypes": [],
           "defaultValues": [],
           "isStatic": false,
@@ -31608,6 +31693,17 @@
           "isVariadic": false
         },
         {
+          "nativeName": "getSamplerId",
+          "luaName": "getSamplerId",
+          "declaringType": "ax::Texture2D",
+          "returnType": "rhi::SamplerId",
+          "parameterTypes": [],
+          "defaultValues": [],
+          "isStatic": false,
+          "isConst": true,
+          "isVariadic": false
+        },
+        {
           "nativeName": "getWidth",
           "luaName": "getWidth",
           "declaringType": "ax::Texture2D",
@@ -32151,114 +32247,6 @@
           "returnType": "void",
           "parameterTypes": [],
           "defaultValues": [],
-          "isStatic": false,
-          "isConst": false,
-          "isVariadic": false
-        }
-      ],
-      "fields": []
-    },
-    {
-      "nativeName": "TileMapAtlas",
-      "qualifiedName": "ax::TileMapAtlas",
-      "luaName": "ax.TileMapAtlas",
-      "luaClassName": "TileMapAtlas",
-      "isAbstract": false,
-      "constructors": [
-        {
-          "parameterTypes": [],
-          "defaultValues": []
-        }
-      ],
-      "bases": [
-        "ax::AtlasNode",
-        "ax::Node",
-        "ax::Object",
-        "ax::TextureProtocol",
-        "ax::BlendProtocol"
-      ],
-      "methods": [
-        {
-          "nativeName": "create",
-          "luaName": "create",
-          "declaringType": "ax::TileMapAtlas",
-          "returnType": "ax::TileMapAtlas *",
-          "parameterTypes": [
-            "std::string_view",
-            "std::string_view",
-            "int",
-            "int"
-          ],
-          "defaultValues": [
-            null,
-            null,
-            null,
-            null
-          ],
-          "isStatic": true,
-          "isConst": false,
-          "isVariadic": false
-        },
-        {
-          "nativeName": "getTileAt",
-          "luaName": "getTileAt",
-          "declaringType": "ax::TileMapAtlas",
-          "returnType": "ax::Color32",
-          "parameterTypes": [
-            "const ax::Vec2 \u0026"
-          ],
-          "defaultValues": [
-            null
-          ],
-          "isStatic": false,
-          "isConst": true,
-          "isVariadic": false
-        },
-        {
-          "nativeName": "initWithTileFile",
-          "luaName": "initWithTileFile",
-          "declaringType": "ax::TileMapAtlas",
-          "returnType": "bool",
-          "parameterTypes": [
-            "std::string_view",
-            "std::string_view",
-            "int",
-            "int"
-          ],
-          "defaultValues": [
-            null,
-            null,
-            null,
-            null
-          ],
-          "isStatic": false,
-          "isConst": false,
-          "isVariadic": false
-        },
-        {
-          "nativeName": "releaseMap",
-          "luaName": "releaseMap",
-          "declaringType": "ax::TileMapAtlas",
-          "returnType": "void",
-          "parameterTypes": [],
-          "defaultValues": [],
-          "isStatic": false,
-          "isConst": false,
-          "isVariadic": false
-        },
-        {
-          "nativeName": "setTile",
-          "luaName": "setTile",
-          "declaringType": "ax::TileMapAtlas",
-          "returnType": "void",
-          "parameterTypes": [
-            "const ax::Color32 \u0026",
-            "const ax::Vec2 \u0026"
-          ],
-          "defaultValues": [
-            null,
-            null
-          ],
           "isStatic": false,
           "isConst": false,
           "isVariadic": false
@@ -35566,7 +35554,19 @@
           "isUnsigned": false
         },
         {
+          "name": "Persisted",
+          "signedValue": 16,
+          "unsignedValue": 16,
+          "isUnsigned": false
+        },
+        {
           "name": "AllBits",
+          "signedValue": 31,
+          "unsignedValue": 31,
+          "isUnsigned": false
+        },
+        {
+          "name": "DefaultBits",
           "signedValue": 15,
           "unsignedValue": 15,
           "isUnsigned": false
@@ -35827,6 +35827,25 @@
       ]
     },
     {
+      "nativeName": "CornerMode",
+      "qualifiedName": "ax::DrawNode::CornerMode",
+      "ownerQualifiedName": "ax::DrawNode",
+      "values": [
+        {
+          "name": "Round",
+          "signedValue": 0,
+          "unsignedValue": 0,
+          "isUnsigned": false
+        },
+        {
+          "name": "Bevel",
+          "signedValue": 1,
+          "unsignedValue": 1,
+          "isUnsigned": false
+        }
+      ]
+    },
+    {
       "nativeName": "DrawMode",
       "qualifiedName": "ax::DrawNode::DrawMode",
       "ownerQualifiedName": "ax::DrawNode",
@@ -35854,12 +35873,18 @@
           "signedValue": 3,
           "unsignedValue": 3,
           "isUnsigned": false
+        },
+        {
+          "name": "FillWithLine",
+          "signedValue": 4,
+          "unsignedValue": 4,
+          "isUnsigned": false
         }
       ]
     },
     {
-      "nativeName": "EndType",
-      "qualifiedName": "ax::DrawNode::EndType",
+      "nativeName": "EndStyle",
+      "qualifiedName": "ax::DrawNode::EndStyle",
       "ownerQualifiedName": "ax::DrawNode",
       "values": [
         {
@@ -35883,8 +35908,8 @@
       ]
     },
     {
-      "nativeName": "PointType",
-      "qualifiedName": "ax::DrawNode::PointType",
+      "nativeName": "PointStyle",
+      "qualifiedName": "ax::DrawNode::PointStyle",
       "ownerQualifiedName": "ax::DrawNode",
       "values": [
         {
@@ -37503,6 +37528,25 @@
           "name": "CAPTURED",
           "signedValue": -2147483648,
           "unsignedValue": 2147483648,
+          "isUnsigned": false
+        }
+      ]
+    },
+    {
+      "nativeName": "LoadPolicy",
+      "qualifiedName": "ax::ProgramManager::LoadPolicy",
+      "ownerQualifiedName": "ax::ProgramManager",
+      "values": [
+        {
+          "name": "Required",
+          "signedValue": 0,
+          "unsignedValue": 0,
+          "isUnsigned": false
+        },
+        {
+          "name": "Optional",
+          "signedValue": 1,
+          "unsignedValue": 1,
           "isUnsigned": false
         }
       ]

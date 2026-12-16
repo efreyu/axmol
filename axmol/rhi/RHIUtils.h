@@ -1,26 +1,10 @@
 /****************************************************************************
  Copyright (c) 2018-2019 Xiamen Yaji Software Co., Ltd.
- Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+ Copyright (c) 2019-present Simdsoft Limited.
 
  https://axmol.dev/
 
- Permission is hereby granted, free of charge, to any person obtaining a copy
- of this software and associated documentation files (the "Software"), to deal
- in the Software without restriction, including without limitation the rights
- to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- copies of the Software, and to permit persons to whom the Software is
- furnished to do so, subject to the following conditions:
-
- The above copyright notice and this permission notice shall be included in
- all copies or substantial portions of the Software.
-
- THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- THE SOFTWARE.
+ SPDX-License-Identifier: MIT
  ****************************************************************************/
 
 #pragma once
@@ -63,6 +47,15 @@ inline bool isCompressed(PixelFormat format)
 }
 
 /**convert functions*/
+
+/**
+Convert BGRA8888 pixel data to RGBA8888.
+Supports both out-of-place single-pass copy (src != dst) and in-place swizzle (src == dst).
+@param src Pointer to source BGRA8 pixel data.
+@param dataLen Size of the buffer in bytes.
+@param dst Pointer to destination RGBA8 buffer (may equal src).
+*/
+AX_DLL void convertBGRA8ToRGBA8(const uint8_t* src, size_t dataLen, uint8_t* dst);
 
 /**
 Convert the format to the format param you specified, if the format is PixelFormat::NONE, it will detect it

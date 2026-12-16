@@ -1,26 +1,10 @@
 /****************************************************************************
 Copyright (c) 2013-2017 Chukong Technologies Inc.
-Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+Copyright (c) 2019-present Simdsoft Limited.
 
 https://axmol.dev/
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
+SPDX-License-Identifier: MIT
 ****************************************************************************/
 #include "sceneext/TriggerObj.h"
 #include "axmol/base/CustomEventListener.h"
@@ -44,7 +28,7 @@ bool BaseTriggerCondition::detect()
     return true;
 }
 
-void BaseTriggerCondition::serialize(const rapidjson::Value& /*val*/) {}
+void BaseTriggerCondition::serialize(const simdjson::dom::element& /*val*/) {}
 
 void BaseTriggerCondition::serialize(::ax::ext::CocoLoader* /*cocoLoader*/, ::ax::ext::stExpCocoNode* /*cocoNode*/) {}
 
@@ -61,7 +45,7 @@ bool BaseTriggerAction::init()
 
 void BaseTriggerAction::done() {}
 
-void BaseTriggerAction::serialize(const rapidjson::Value& /*val*/) {}
+void BaseTriggerAction::serialize(const simdjson::dom::element& /*val*/) {}
 
 void BaseTriggerAction::serialize(::ax::ext::CocoLoader* /*cocoLoader*/, ::ax::ext::stExpCocoNode* /*cocoNode*/) {}
 
@@ -142,14 +126,14 @@ void TriggerObj::removeAll()
     _listeners.clear();
 }
 
-void TriggerObj::serialize(const rapidjson::Value& val)
+void TriggerObj::serialize(const simdjson::dom::element& val)
 {
     _id       = (unsigned int)(DICTOOL->getIntValue_json(val, "id"));
     int count = DICTOOL->getArrayCount_json(val, "conditions");
     for (int i = 0; i < count; ++i)
     {
-        const rapidjson::Value& subDict = DICTOOL->getSubDictionary_json(val, "conditions", i);
-        const char* classname           = DICTOOL->getStringValue_json(subDict, "classname");
+        const simdjson::dom::element& subDict = DICTOOL->getSubDictionary_json(val, "conditions", i);
+        const char* classname                 = DICTOOL->getStringValue_json(subDict, "classname");
         if (classname == nullptr)
         {
             continue;
@@ -171,8 +155,8 @@ void TriggerObj::serialize(const rapidjson::Value& val)
     count = DICTOOL->getArrayCount_json(val, "actions");
     for (int i = 0; i < count; ++i)
     {
-        const rapidjson::Value& subDict = DICTOOL->getSubDictionary_json(val, "actions", i);
-        const char* classname           = DICTOOL->getStringValue_json(subDict, "classname");
+        const simdjson::dom::element& subDict = DICTOOL->getSubDictionary_json(val, "actions", i);
+        const char* classname                 = DICTOOL->getStringValue_json(subDict, "classname");
         if (classname == nullptr)
         {
             continue;
@@ -192,8 +176,8 @@ void TriggerObj::serialize(const rapidjson::Value& val)
     int length = DICTOOL->getArrayCount_json(val, "events");
     for (int i = 0; i < length; ++i)
     {
-        const rapidjson::Value& sub = DICTOOL->getSubDictionary_json(val, "events", i);
-        int event                   = DICTOOL->getIntValue_json(sub, "id");
+        const simdjson::dom::element& sub = DICTOOL->getSubDictionary_json(val, "events", i);
+        int event                         = DICTOOL->getIntValue_json(sub, "id");
         if (event < 0)
         {
             continue;

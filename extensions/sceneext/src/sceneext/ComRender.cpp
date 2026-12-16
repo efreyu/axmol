@@ -1,26 +1,10 @@
 /****************************************************************************
 Copyright (c) 2013-2017 Chukong Technologies Inc.
-Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+Copyright (c) 2019-present Simdsoft Limited.
 
 https://axmol.dev/
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
+SPDX-License-Identifier: MIT
 ****************************************************************************/
 
 #include "sceneext/ComRender.h"
@@ -118,14 +102,14 @@ bool ComRender::serialize(void* r)
     do
     {
         AX_BREAK_IF(r == nullptr);
-        SerData* serData          = (SerData*)(r);
-        const rapidjson::Value* v = serData->_rData;
-        stExpCocoNode* cocoNode   = serData->_cocoNode;
-        CocoLoader* cocoLoader    = serData->_cocoLoader;
-        const char* className     = nullptr;
-        const char* comName       = nullptr;
-        const char* file          = nullptr;
-        const char* plist         = nullptr;
+        SerData* serData                = (SerData*)(r);
+        const simdjson::dom::element* v = serData->_rData;
+        stExpCocoNode* cocoNode         = serData->_cocoNode;
+        CocoLoader* cocoLoader          = serData->_cocoLoader;
+        const char* className           = nullptr;
+        const char* comName             = nullptr;
+        const char* file                = nullptr;
+        const char* plist               = nullptr;
         std::string filePath;
         std::string plistPath;
         int resType = 0;
@@ -133,8 +117,8 @@ bool ComRender::serialize(void* r)
         {
             className = DICTOOL->getStringValue_json(*v, "classname");
             AX_BREAK_IF(className == nullptr);
-            comName                          = DICTOOL->getStringValue_json(*v, "name");
-            const rapidjson::Value& fileData = DICTOOL->getSubDictionary_json(*v, "fileData");
+            comName                                = DICTOOL->getStringValue_json(*v, "name");
+            const simdjson::dom::element& fileData = DICTOOL->getSubDictionary_json(*v, "fileData");
             AX_BREAK_IF(!DICTOOL->checkObjectExist_json(fileData));
             file  = DICTOOL->getStringValue_json(fileData, "path");
             plist = DICTOOL->getStringValue_json(fileData, "plistFile");
@@ -200,14 +184,15 @@ bool ComRender::serialize(void* r)
                 std::string fileExtension = FileUtils::getPathExtension(filePath);
                 if (fileExtension == ".json" || fileExtension == ".exportjson")
                 {
-                    rapidjson::Document doc;
+                    JsonDocument doc;
                     if (!readJson(filePath, doc))
                     {
                         AXLOGW("read json file[{}] error!\n", filePath);
                         continue;
                     }
-                    const rapidjson::Value& subData = DICTOOL->getDictionaryFromArray_json(doc, "armature_data", 0);
-                    const char* name                = DICTOOL->getStringValue_json(subData, "name");
+                    const simdjson::dom::element& subData =
+                        DICTOOL->getDictionaryFromArray_json(doc.root, "armature_data", 0);
+                    const char* name = DICTOOL->getStringValue_json(subData, "name");
                     ArmatureDataManager::getInstance()->addArmatureFileInfo(filePath);
                     Armature* pAr = Armature::create(name);
                     _render       = pAr;
@@ -238,8 +223,8 @@ bool ComRender::serialize(void* r)
                     if (tCocoLoader.ReadCocoBinBuff((char*)fileDataBytes))
                     {
                         stExpCocoNode* tpRootCocoNode = tCocoLoader.GetRootCocoNode();
-                        rapidjson::Type tType         = tpRootCocoNode->GetType(&tCocoLoader);
-                        if (rapidjson::kObjectType == tType)
+                        CocoValueType tType           = tpRootCocoNode->GetType(&tCocoLoader);
+                        if (kObjectType == tType)
                         {
                             int count                   = tpRootCocoNode->GetChildNum();
                             stExpCocoNode* tpChildArray = tpRootCocoNode->GetChildArray(&tCocoLoader);
@@ -384,17 +369,11 @@ ComRender* ComRender::create(ax::Node* node, const char* comName)
     return ret;
 }
 
-bool ComRender::readJson(std::string_view fileName, rapidjson::Document& doc)
+bool ComRender::readJson(std::string_view fileName, JsonDocument& doc)
 {
-    bool ret = false;
-    do
-    {
-        std::string contentStr = FileUtils::getInstance()->getStringFromFile(fileName);
-        doc.Parse<0>(contentStr.c_str());
-        AX_BREAK_IF(doc.HasParseError());
-        ret = true;
-    } while (0);
-    return ret;
+    simdjson::PaddedString content;
+    FileUtils::getInstance()->getContents(fileName, &content);
+    return doc.parse(content);
 }
 
 }  // namespace ax::ext

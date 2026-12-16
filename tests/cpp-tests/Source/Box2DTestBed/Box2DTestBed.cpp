@@ -1,26 +1,10 @@
 /****************************************************************************
  * Copyright (c) 2021 @aismann; Peter Eismann, Germany; dreifrankensoft
- * Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+ * Copyright (c) 2019-present Simdsoft Limited.
 
  https://axmol.dev/
 
- Permission is hereby granted, free of charge, to any person obtaining a copy
- of this software and associated documentation files (the "Software"), to deal
- in the Software without restriction, including without limitation the rights
- to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- copies of the Software, and to permit persons to whom the Software is
- furnished to do so, subject to the following conditions:
-
- The above copyright notice and this permission notice shall be included in
- all copies or substantial portions of the Software.
-
- THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- THE SOFTWARE.
+ SPDX-License-Identifier: MIT
  ****************************************************************************/
 
 #include "axmol/platform/PlatformConfig.h"
@@ -235,10 +219,10 @@ void Box2DTestBed::onPointerMove(PointerEvent* ev)
     }
 }
 
-bool Box2DTestBed::onPointerScroll(PointerEvent* ev)
+void Box2DTestBed::onPointerScroll(PointerEvent* ev)
 {
     _debugDrawNode->setPTMRatio(_debugDrawNode->getPTMRatio() - ev->getScrollY());
-    return true;
+    ev->stopPropagation();
 }
 
 void Box2DTestBed::onEnter()
@@ -366,14 +350,6 @@ void Box2DTestBed::renderSamples()
                 ImGui::Checkbox("Frame Time", &s_context.frameTime);
 
                 ImGui::Separator();
-
-                {
-                    bool changed            = false;
-                    const char* drawTypes[] = {"None", "Clip", "AnchorA", "AnchorB", "Average"};
-                    int drawType            = int(s_context.debugDraw.contactDrawType);
-                    changed = changed || ImGui::Combo("Contact", &drawType, drawTypes, IM_ARRAYSIZE(drawTypes));
-                    s_context.debugDraw.contactDrawType = b2ContactDrawType(drawType);
-                }
 
                 ImGui::Checkbox("Contact Normals", &s_context.debugDraw.drawContactNormals);
                 ImGui::Checkbox("Contact Features", &s_context.debugDraw.drawContactFeatures);

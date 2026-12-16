@@ -3,31 +3,16 @@ Copyright (c) 2010-2012 cocos2d-x.org
 Copyright (c) 2011      Zynga Inc.
 Copyright (c) 2013-2016 Chukong Technologies Inc.
 Copyright (c) 2017-2018 Xiamen Yaji Software Co., Ltd.
-Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+Copyright (c) 2019-present Simdsoft Limited.
 
 https://axmol.dev/
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
+SPDX-License-Identifier: MIT
 ****************************************************************************/
 #import <Foundation/Foundation.h>
 
 #include "axmol/platform/apple/FileUtils-apple.h"
+#include "axmol/platform/apple/FoundationBridge.h"
 
 #include <ftw.h>
 
@@ -155,11 +140,7 @@ bool FileUtilsApple::isFileExistInternal(std::string_view filePath) const
     {
         // Search path is an absolute path.
         BOOL isDir = NO;
-        if ([s_fileManager fileExistsAtPath:[[NSString alloc] initWithBytes:filePath.data()
-                                                                     length:filePath.size()
-                                                                   encoding:NSUTF8StringEncoding]
-                                isDirectory:&isDir] &&
-            !isDir)
+        if ([s_fileManager fileExistsAtPath:svtons(filePath) isDirectory:&isDir] && !isDir)
         {
             ret = true;
         }
@@ -181,7 +162,7 @@ std::string FileUtilsApple::getPathForDirectory(std::string_view dir, std::strin
     if (path[0] == '/')
     {
         BOOL isDir = NO;
-        if ([s_fileManager fileExistsAtPath:[[NSString alloc] initWithBytes:path.data()
+        if ([s_fileManager fileExistsAtPath:[[NSString alloc] initWithBytes:path.c_str()
                                                                      length:path.size()
                                                                    encoding:NSUTF8StringEncoding]
                                 isDirectory:&isDir])
@@ -223,20 +204,11 @@ std::string FileUtilsApple::getFullPathForFilenameWithinDirectory(std::string_vi
         NSString* path = nil;
         if (!directory.empty())
         {
-            path = [pimpl_->getBundle() pathForResource:[[NSString alloc] initWithBytes:filename.data()
-                                                                                 length:filename.size()
-                                                                               encoding:NSUTF8StringEncoding]
-                                                 ofType:nil
-                                            inDirectory:[[NSString alloc] initWithBytes:directory.data()
-                                                                                 length:directory.size()
-                                                                               encoding:NSUTF8StringEncoding]];
+            path = [pimpl_->getBundle() pathForResource:svtons(filename) ofType:nil inDirectory:svtons(directory)];
         }
         else
         {
-            path = [pimpl_->getBundle() pathForResource:[[NSString alloc] initWithBytes:filename.data()
-                                                                                 length:filename.size()
-                                                                               encoding:NSUTF8StringEncoding]
-                                                 ofType:nil];
+            path = [pimpl_->getBundle() pathForResource:svtons(filename) ofType:nil];
         }
         if (path != nil)
             ret = [path UTF8String];
@@ -261,9 +233,7 @@ bool FileUtilsApple::createDirectories(std::string_view path) const
 
     NSError* error;
 
-    bool result = [s_fileManager createDirectoryAtPath:[[NSString alloc] initWithBytes:path.data()
-                                                                                length:path.size()
-                                                                              encoding:NSUTF8StringEncoding]
+    bool result = [s_fileManager createDirectoryAtPath:svtons(path)
                            withIntermediateDirectories:YES
                                             attributes:nil
                                                  error:&error];

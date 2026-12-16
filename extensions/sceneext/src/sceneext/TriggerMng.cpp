@@ -1,33 +1,16 @@
 /****************************************************************************
 Copyright (c) 2013-2017 Chukong Technologies Inc.
-Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+Copyright (c) 2019-present Simdsoft Limited.
 
 https://axmol.dev/
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
+SPDX-License-Identifier: MIT
 ****************************************************************************/
 
 #include "sceneext/TriggerMng.h"
-#include "rapidjson/prettywriter.h"
-#include "rapidjson/stringbuffer.h"
 #include "axmol/base/Director.h"
 #include "axmol/base/EventDispatcher.h"
+#include "axmol/base/JsonWriter.h"
 #include "axmol/base/Utils.h"
 #include "axmol/base/CustomEvent.h"
 
@@ -74,7 +57,7 @@ void TriggerMng::destroyInstance()
     AX_SAFE_DELETE(_sharedTriggerMng);
 }
 
-void TriggerMng::parse(const rapidjson::Value& root)
+void TriggerMng::parse(const simdjson::dom::element& root)
 {
     AXLOGD("{}", triggerMngVersion());
     int count = DICTOOL->getArrayCount_json(root, "Triggers");
@@ -87,12 +70,9 @@ void TriggerMng::parse(const rapidjson::Value& root)
     {
         if (count > 0)
         {
-            const rapidjson::Value& subDict = DICTOOL->getSubDictionary_json(root, "Triggers");
-            rapidjson::StringBuffer buffer;
-            rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
-            subDict.Accept(writer);
-
-            engine->parseConfig(ScriptEngineProtocol::ConfigType::COCOSTUDIO, buffer.GetString());
+            const simdjson::dom::element& subDict = DICTOOL->getSubDictionary_json(root, "Triggers");
+            auto jsonStr                          = simdjson::minify(subDict);
+            engine->parseConfig(ScriptEngineProtocol::ConfigType::COCOSTUDIO, jsonStr);
         }
     }
     else
@@ -100,8 +80,8 @@ void TriggerMng::parse(const rapidjson::Value& root)
     {
         for (int i = 0; i < count; ++i)
         {
-            const rapidjson::Value& subDict = DICTOOL->getSubDictionary_json(root, "Triggers", i);
-            TriggerObj* obj                 = TriggerObj::create();
+            const simdjson::dom::element& subDict = DICTOOL->getSubDictionary_json(root, "Triggers", i);
+            TriggerObj* obj                       = TriggerObj::create();
             obj->serialize(subDict);
             _triggerObjs.insert(std::pair<unsigned int, TriggerObj*>(obj->getId(), obj));
             obj->retain();
@@ -124,13 +104,9 @@ void TriggerMng::parse(::ax::ext::CocoLoader* pCocoLoader, ::ax::ext::stExpCocoN
     {
         if (count > 0)
         {
-            rapidjson::Document document;
-            buildJson(document, pCocoLoader, pCocoNode);
-            rapidjson::StringBuffer buffer;
-            rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
-            document.Accept(writer);
-
-            engine->parseConfig(ScriptEngineProtocol::ConfigType::COCOSTUDIO, buffer.GetString());
+            std::string jsonStr;
+            buildJson(pCocoLoader, pCocoNode, jsonStr);
+            engine->parseConfig(ScriptEngineProtocol::ConfigType::COCOSTUDIO, jsonStr);
         }
     }
     else
@@ -193,20 +169,19 @@ bool TriggerMng::isEmpty(void) const
     return _triggerObjs.empty();
 }
 
-void TriggerMng::buildJson(rapidjson::Document& document,
-                           ::ax::ext::CocoLoader* pCocoLoader,
-                           ::ax::ext::stExpCocoNode* pCocoNode)
+void TriggerMng::buildJson(::ax::ext::CocoLoader* pCocoLoader,
+                           ::ax::ext::stExpCocoNode* pCocoNode,
+                           std::string& outJson)
 {
-    const int count = pCocoNode[13].GetChildNum();
-    std::string key0;
+    const int count               = pCocoNode[13].GetChildNum();
     stExpCocoNode* pTriggersArray = pCocoNode[13].GetChildArray(pCocoLoader);
 
-    document.SetArray();
+    ax::JsonWriter<false> writer;
+    writer.writeStartArray();
 
-    rapidjson::Document::AllocatorType& allocator = document.GetAllocator();
     for (int i0 = 0; i0 < count; ++i0)
     {
-        rapidjson::Value vElemItem(rapidjson::kObjectType);
+        writer.writeStartObject();
 
         const auto border            = pTriggersArray[i0].GetChildNum();
         stExpCocoNode* pTriggerArray = pTriggersArray[i0].GetChildArray(pCocoLoader);
@@ -217,13 +192,13 @@ void TriggerMng::buildJson(rapidjson::Document& document,
 
             if (key1.compare("actions") == 0)
             {
-                rapidjson::Value actionsItem(rapidjson::kArrayType);
+                writer.writeStartArray("actions");
 
                 const auto length            = pTriggerArray[i1].GetChildNum();
                 stExpCocoNode* pActionsArray = pTriggerArray[i1].GetChildArray(pCocoLoader);
                 for (int i2 = 0; i2 < length; ++i2)
                 {
-                    rapidjson::Value action(rapidjson::kObjectType);
+                    writer.writeStartObject();
 
                     const auto num              = pActionsArray[i2].GetChildNum();
                     stExpCocoNode* pActionArray = pActionsArray[i2].GetChildArray(pCocoLoader);
@@ -235,17 +210,17 @@ void TriggerMng::buildJson(rapidjson::Document& document,
                         {
                             if (str2 != nullptr)
                             {
-                                action.AddMember("classname", rapidjson::Value(str2, allocator), allocator);
+                                writer.writeString("classname", str2);
                             }
                         }
                         else if (key2.compare("dataitems") == 0)
                         {
-                            rapidjson::Value dataitems(rapidjson::kArrayType);
+                            writer.writeStartArray("dataitems");
                             auto size                      = pActionArray[i3].GetChildNum();
                             stExpCocoNode* pDataItemsArray = pActionArray[i3].GetChildArray(pCocoLoader);
                             for (int i4 = 0; i4 < size; ++i4)
                             {
-                                rapidjson::Value dataitem(rapidjson::kObjectType);
+                                writer.writeStartObject();
                                 auto extent                   = pDataItemsArray[i4].GetChildNum();
                                 stExpCocoNode* pDataItemArray = pDataItemsArray[i4].GetChildArray(pCocoLoader);
                                 for (int i5 = 0; i5 < extent; ++i5)
@@ -256,15 +231,15 @@ void TriggerMng::buildJson(rapidjson::Document& document,
                                     {
                                         if (str3 != nullptr)
                                         {
-                                            dataitem.AddMember("key", rapidjson::Value(str3, allocator), allocator);
+                                            writer.writeString("key", str3);
                                         }
                                     }
                                     else
                                     {
-                                        rapidjson::Type type = pDataItemArray[i5].GetType(pCocoLoader);
-                                        if (type == rapidjson::kStringType)
+                                        CocoValueType type = pDataItemArray[i5].GetType(pCocoLoader);
+                                        if (type == kStringType)
                                         {
-                                            dataitem.AddMember("value", rapidjson::Value(str3, allocator), allocator);
+                                            writer.writeString("value", str3 != nullptr ? str3 : "");
                                         }
                                         else
                                         {
@@ -272,34 +247,34 @@ void TriggerMng::buildJson(rapidjson::Document& document,
                                             float fV = utils::atof(str3);
                                             if (fabs(nV - fV) < 0.0000001)
                                             {
-                                                dataitem.AddMember("value", nV, allocator);
+                                                writer.writeNumber("value", nV);
                                             }
                                             else
                                             {
-                                                dataitem.AddMember("value", fV, allocator);
+                                                writer.writeNumber("value", fV);
                                             }
                                         }
                                     }
                                 }
-                                dataitems.PushBack(dataitem, allocator);
+                                writer.writeEndObject();
                             }
-                            action.AddMember("dataitems", dataitems, allocator);
+                            writer.writeEndArray();
                         }
                     }
-                    actionsItem.PushBack(action, allocator);
+                    writer.writeEndObject();
                 }
 
-                vElemItem.AddMember("actions", actionsItem, allocator);
+                writer.writeEndArray();
             }
             else if (key1.compare("conditions") == 0)
             {
-                rapidjson::Value condsItem(rapidjson::kArrayType);
+                writer.writeStartArray("conditions");
 
                 const auto length               = pTriggerArray[i1].GetChildNum();
                 stExpCocoNode* pConditionsArray = pTriggerArray[i1].GetChildArray(pCocoLoader);
                 for (int i6 = 0; i6 < length; ++i6)
                 {
-                    rapidjson::Value cond(rapidjson::kObjectType);
+                    writer.writeStartObject();
 
                     const auto num                 = pConditionsArray[i6].GetChildNum();
                     stExpCocoNode* pConditionArray = pConditionsArray[i6].GetChildArray(pCocoLoader);
@@ -311,17 +286,17 @@ void TriggerMng::buildJson(rapidjson::Document& document,
                         {
                             if (str4 != nullptr)
                             {
-                                cond.AddMember("classname", rapidjson::Value(str4, allocator), allocator);
+                                writer.writeString("classname", str4);
                             }
                         }
                         else if (key4.compare("dataitems") == 0)
                         {
-                            rapidjson::Value dataitems(rapidjson::kArrayType);
+                            writer.writeStartArray("dataitems");
                             auto size                      = pConditionArray[i7].GetChildNum();
                             stExpCocoNode* pDataItemsArray = pConditionArray[i7].GetChildArray(pCocoLoader);
                             for (int i8 = 0; i8 < size; ++i8)
                             {
-                                rapidjson::Value dataitem(rapidjson::kObjectType);
+                                writer.writeStartObject();
                                 auto extent                   = pDataItemsArray[i8].GetChildNum();
                                 stExpCocoNode* pDataItemArray = pDataItemsArray[i8].GetChildArray(pCocoLoader);
                                 for (int i9 = 0; i9 < extent; ++i9)
@@ -332,15 +307,15 @@ void TriggerMng::buildJson(rapidjson::Document& document,
                                     {
                                         if (str5 != nullptr)
                                         {
-                                            dataitem.AddMember("key", rapidjson::Value(str5, allocator), allocator);
+                                            writer.writeString("key", str5);
                                         }
                                     }
                                     else
                                     {
-                                        rapidjson::Type type = pDataItemArray[i9].GetType(pCocoLoader);
-                                        if (type == rapidjson::kStringType)
+                                        CocoValueType type = pDataItemArray[i9].GetType(pCocoLoader);
+                                        if (type == kStringType)
                                         {
-                                            dataitem.AddMember("value", rapidjson::Value(str5, allocator), allocator);
+                                            writer.writeString("value", str5 != nullptr ? str5 : "");
                                         }
                                         else
                                         {
@@ -348,55 +323,58 @@ void TriggerMng::buildJson(rapidjson::Document& document,
                                             float fV = utils::atof(str5);
                                             if (fabs(nV - fV) < 0.0000001)
                                             {
-                                                dataitem.AddMember("value", nV, allocator);
+                                                writer.writeNumber("value", nV);
                                             }
                                             else
                                             {
-                                                dataitem.AddMember("value", fV, allocator);
+                                                writer.writeNumber("value", fV);
                                             }
                                         }
                                     }
                                 }
-                                dataitems.PushBack(dataitem, allocator);
+                                writer.writeEndObject();
                             }
-                            cond.AddMember("dataitems", dataitems, allocator);
+                            writer.writeEndArray();
                         }
                     }
-                    condsItem.PushBack(cond, allocator);
+                    writer.writeEndObject();
                 }
 
-                vElemItem.AddMember("conditions", condsItem, allocator);
+                writer.writeEndArray();
             }
             else if (key1.compare("events") == 0)
             {
-                rapidjson::Value eventsItem(rapidjson::kArrayType);
+                writer.writeStartArray("events");
 
                 const auto length           = pTriggerArray[i1].GetChildNum();
                 stExpCocoNode* pEventsArray = pTriggerArray[i1].GetChildArray(pCocoLoader);
                 for (int i10 = 0; i10 < length; ++i10)
                 {
-                    rapidjson::Value event(rapidjson::kObjectType);
-                    stExpCocoNode* pEventArray = pEventsArray->GetChildArray(pCocoLoader);
+                    stExpCocoNode* pEventArray = pEventsArray[i10].GetChildArray(pCocoLoader);
                     std::string key6           = pEventArray[0].GetName(pCocoLoader);
                     const char* str6           = pEventArray[0].GetValue(pCocoLoader);
                     if (key6.compare("id") == 0 && str6 != nullptr)
                     {
-                        event.AddMember("id", atoi(str6), allocator);
-                        eventsItem.PushBack(event, allocator);
+                        writer.writeStartObject();
+                        writer.writeNumber("id", atoi(str6));
+                        writer.writeEndObject();
                     }
                 }
-                vElemItem.AddMember("events", eventsItem, allocator);
+                writer.writeEndArray();
             }
             else if (key1.compare("id") == 0)
             {
                 if (str1 != nullptr)
                 {
-                    vElemItem.AddMember("id", atoi(str1), allocator);
+                    writer.writeNumber("id", atoi(str1));
                 }
             }
         }
-        document.PushBack(vElemItem, allocator);
+        writer.writeEndObject();
     }
+
+    writer.writeEndArray();
+    outJson.assign(static_cast<std::string_view>(writer));
 }
 
 void TriggerMng::addArmatureMovementCallBack(Armature* pAr, Object* pTarget, SEL_MovementEventCallFunc mecf)

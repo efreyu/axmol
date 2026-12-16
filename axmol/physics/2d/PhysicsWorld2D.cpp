@@ -1,27 +1,11 @@
 /****************************************************************************
  Copyright (c) 2013-2016 Chukong Technologies Inc.
  Copyright (c) 2017-2018 Xiamen Yaji Software Co., Ltd.
- Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+ Copyright (c) 2019-present Simdsoft Limited.
 
  https://axmol.dev/
 
- Permission is hereby granted, free of charge, to any person obtaining a copy
- of this software and associated documentation files (the "Software"), to deal
- in the Software without restriction, including without limitation the rights
- to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- copies of the Software, and to permit persons to whom the Software is
- furnished to do so, subject to the following conditions:
-
- The above copyright notice and this permission notice shall be included in
- all copies or substantial portions of the Software.
-
- THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- THE SOFTWARE.
+ SPDX-License-Identifier: MIT
  ****************************************************************************/
 
 #include "axmol/physics/2d/PhysicsWorld2D.h"
@@ -29,7 +13,7 @@
 #    include <algorithm>
 #    include <array>
 #    include <atomic>
-#    include <climits>
+#    include <limits.h>
 
 #    include "axmol/physics/2d/Rigidbody2D.h"
 #    include "axmol/physics/2d/Collider2D.h"
@@ -235,7 +219,7 @@ struct PhysicsWorld2DJobContext
     }
 };
 
-static void* b2EnqueueTask(b2TaskCallback* task, void* taskContext, void* userContext)
+static void* b2EnqueueTask(b2TaskCallbackFcn* task, void* taskContext, void* userContext)
 {
     auto context = static_cast<PhysicsWorld2DJobContext*>(userContext);
     auto slot    = context->acquireSlot();
@@ -355,7 +339,7 @@ void PhysicsWorld2D::overlapBox(PhysicsQueryCallback2D func, const Rect& rect, v
         BoxQueryCallbackContext context = {this, func, data};
 
         auto filter = b2DefaultQueryFilter();
-        b2World_OverlapAABB(_worldId, b2util::cast(rect), b2DefaultQueryFilter(),
+        b2World_OverlapAABB(_worldId, b2Pos_zero, b2util::cast(rect), b2DefaultQueryFilter(),
                             PhysicsQueryCallbacks2D::handleBoxOverlap, &context);
     }
 }
@@ -366,7 +350,7 @@ Collider2D* PhysicsWorld2D::overlapBox(const Rect& rect) const
 
     BoxQueryNearestResultContext context = {&collider};
 
-    b2World_OverlapAABB(_worldId, b2util::cast(rect), b2DefaultQueryFilter(),
+    b2World_OverlapAABB(_worldId, b2Pos_zero, b2util::cast(rect), b2DefaultQueryFilter(),
                         PhysicsQueryCallbacks2D::handleBoxOverlapNearestResult, &context);
 
     return collider;
@@ -378,7 +362,7 @@ Vector<Collider2D*> PhysicsWorld2D::overlapBoxAll(const Rect& rect) const
 
     BoxQueryResultContext context = {&arr};
 
-    b2World_OverlapAABB(_worldId, b2util::cast(rect), b2DefaultQueryFilter(),
+    b2World_OverlapAABB(_worldId, b2Pos_zero, b2util::cast(rect), b2DefaultQueryFilter(),
                         PhysicsQueryCallbacks2D::handleBoxOverlapResult, &context);
 
     return arr;
@@ -398,8 +382,8 @@ void PhysicsWorld2D::overlapPoint(PhysicsQueryCallback2D func, const Vec2& point
         aabb.upperBound = b2Add(context.p, d);
 
         auto filter = b2DefaultQueryFilter();
-        b2World_OverlapAABB(_worldId, aabb, b2DefaultQueryFilter(), PhysicsQueryCallbacks2D::handlePointOverlap,
-                            &context);
+        b2World_OverlapAABB(_worldId, b2Pos_zero, aabb, b2DefaultQueryFilter(),
+                            PhysicsQueryCallbacks2D::handlePointOverlap, &context);
     }
 }
 
@@ -414,7 +398,7 @@ Collider2D* PhysicsWorld2D::overlapPoint(const Vec2& point) const
     aabb.lowerBound = b2Sub(context.p, d);
     aabb.upperBound = b2Add(context.p, d);
 
-    b2World_OverlapAABB(_worldId, aabb, b2DefaultQueryFilter(),
+    b2World_OverlapAABB(_worldId, b2Pos_zero, aabb, b2DefaultQueryFilter(),
                         PhysicsQueryCallbacks2D::handlePointOverlapNearestResult, &context);
 
     return collider;
@@ -431,8 +415,8 @@ Vector<Collider2D*> PhysicsWorld2D::overlapPointAll(const Vec2& point) const
     aabb.lowerBound = b2Sub(context.p, d);
     aabb.upperBound = b2Add(context.p, d);
 
-    b2World_OverlapAABB(_worldId, aabb, b2DefaultQueryFilter(), PhysicsQueryCallbacks2D::handlePointOverlapResult,
-                        &context);
+    b2World_OverlapAABB(_worldId, b2Pos_zero, aabb, b2DefaultQueryFilter(),
+                        PhysicsQueryCallbacks2D::handlePointOverlapResult, &context);
 
     return arr;
 }
@@ -478,7 +462,7 @@ bool PhysicsWorld2D::init(Scene* scene)
 
         AX_BREAK_IF(!b2World_IsValid(_worldId));
 
-        b2World_SetPreSolveCallback(_worldId, (b2PreSolveFcn*)handlePreSolve, this);
+        b2World_SetPreSolveCallback(_worldId, handlePreSolve, nullptr, this);
 
         _scene           = scene;
         _eventDispatcher = scene->getEventDispatcher();
@@ -584,6 +568,9 @@ void PhysicsWorld2D::dispatchContactEvents()
      * @brief Helper lambda to resolve Colliders from ShapeIds and manage the ContactEvent2D lifecycle.
      */
     auto&& dispatch = [this](b2ShapeId idA, b2ShapeId idB, ContactEvent2D::EventCode code) {
+        if (!b2Shape_IsValid(idA) || !b2Shape_IsValid(idB))
+            return;
+
         auto colliderA = static_cast<Collider2D*>(b2Shape_GetUserData(idA));
         auto colliderB = static_cast<Collider2D*>(b2Shape_GetUserData(idB));
 
@@ -646,14 +633,21 @@ void PhysicsWorld2D::dispatchContactEvents()
     }
 }
 
-bool PhysicsWorld2D::handlePreSolve(b2ShapeId shapeIdA,
-                                    b2ShapeId shapeIdB,
-                                    b2Vec2 point,
-                                    b2Vec2 normal,
-                                    PhysicsWorld2D* world)
+void PhysicsWorld2D::handlePreSolve(b2ShapeId shapeIdA, b2ShapeId shapeIdB, b2Manifold* manifold, void* context)
 {
+    auto world = static_cast<PhysicsWorld2D*>(context);
+    if (!manifold || manifold->pointCount == 0)
+        return;
 
-    return world->onPreSolve(shapeIdA, shapeIdB, point, normal);
+    const auto& point         = manifold->points[0];
+    const b2Pos centerA       = b2Body_GetWorldCenter(b2Shape_GetBody(shapeIdA));
+    const b2Pos centerB       = b2Body_GetWorldCenter(b2Shape_GetBody(shapeIdB));
+    const b2Vec2 pointA       = b2SubPos(b2OffsetPos(centerA, point.anchorA), b2Pos_zero);
+    const b2Vec2 pointB       = b2SubPos(b2OffsetPos(centerB, point.anchorB), b2Pos_zero);
+    const b2Vec2 contactPoint = b2MulSV(0.5f, b2Add(pointA, pointB));
+
+    if (!world->onPreSolve(shapeIdA, shapeIdB, contactPoint, manifold->normal))
+        manifold->pointCount = 0;
 }
 
 bool PhysicsWorld2D::onPreSolve(b2ShapeId shapeIdA, b2ShapeId shapeIdB, const b2Vec2& point, const b2Vec2& normal)

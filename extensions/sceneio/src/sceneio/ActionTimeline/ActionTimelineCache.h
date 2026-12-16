@@ -1,26 +1,10 @@
 /****************************************************************************
 Copyright (c) 2013 cocos2d-x.org
-Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+Copyright (c) 2019-present Simdsoft Limited.
 
 https://axmol.dev/
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
+SPDX-License-Identifier: MIT
 ****************************************************************************/
 
 #pragma once
@@ -92,20 +76,20 @@ public:
     ActionTimeline* createActionWithFlatBuffersForSimulator(std::string_view fileName);
 
 protected:
-    Timeline* loadTimeline(const rapidjson::Value& json);
+    Timeline* loadTimeline(const simdjson::dom::element& json);
 
-    Frame* loadVisibleFrame(const rapidjson::Value& json);
-    Frame* loadPositionFrame(const rapidjson::Value& json);
-    Frame* loadScaleFrame(const rapidjson::Value& json);
-    Frame* loadSkewFrame(const rapidjson::Value& json);
-    Frame* loadRotationSkewFrame(const rapidjson::Value& json);
-    Frame* loadRotationFrame(const rapidjson::Value& json);
-    Frame* loadAnchorPointFrame(const rapidjson::Value& json);
-    Frame* loadInnerActionFrame(const rapidjson::Value& json);
-    Frame* loadColorFrame(const rapidjson::Value& json);
-    Frame* loadTextureFrame(const rapidjson::Value& json);
-    Frame* loadEventFrame(const rapidjson::Value& json);
-    Frame* loadZOrderFrame(const rapidjson::Value& json);
+    Frame* loadVisibleFrame(const simdjson::dom::element& json);
+    Frame* loadPositionFrame(const simdjson::dom::element& json);
+    Frame* loadScaleFrame(const simdjson::dom::element& json);
+    Frame* loadSkewFrame(const simdjson::dom::element& json);
+    Frame* loadRotationSkewFrame(const simdjson::dom::element& json);
+    Frame* loadRotationFrame(const simdjson::dom::element& json);
+    Frame* loadAnchorPointFrame(const simdjson::dom::element& json);
+    Frame* loadInnerActionFrame(const simdjson::dom::element& json);
+    Frame* loadColorFrame(const simdjson::dom::element& json);
+    Frame* loadTextureFrame(const simdjson::dom::element& json);
+    Frame* loadEventFrame(const simdjson::dom::element& json);
+    Frame* loadZOrderFrame(const simdjson::dom::element& json);
 
     Timeline* loadTimelineWithFlatBuffers(const flatbuffers::TimeLine* flatbuffers);
 
@@ -126,7 +110,7 @@ protected:
     inline ActionTimeline* createActionWithDataBuffer(const ax::Data& data);
 
 protected:
-    typedef std::function<Frame*(const rapidjson::Value& json)> FrameCreateFunc;
+    typedef std::function<Frame*(const simdjson::dom::element& json)> FrameCreateFunc;
     typedef std::pair<std::string, FrameCreateFunc> Pair;
 
     tlx::string_map<FrameCreateFunc> _funcs;

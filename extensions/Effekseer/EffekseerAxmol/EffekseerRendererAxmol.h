@@ -39,7 +39,7 @@ public:
     Effekseer::TrackRendererRef CreateTrackRenderer() override;
     Effekseer::GpuTimerRef CreateGpuTimer() override { return nullptr; }
     Effekseer::GpuParticleSystemRef CreateGpuParticleSystem(const Effekseer::GpuParticleSystem::Settings& settings = {}) override;
-    Effekseer::GpuParticleFactoryRef CreateGpuParticleFactory() override { return nullptr; }
+    Effekseer::GpuParticleFactoryRef CreateGpuParticleFactory() override;
 
     Effekseer::TextureLoaderRef CreateTextureLoader(Effekseer::FileInterfaceRef fileInterface = nullptr) override;
     Effekseer::ModelLoaderRef CreateModelLoader(Effekseer::FileInterfaceRef fileInterface = nullptr) override;
@@ -69,7 +69,9 @@ public:
 
     void BeginFrame(ax::Renderer* renderer);
     void ReleaseCachedCommands();
-    void SetGlobalZOrder(float globalZOrder) { _globalZOrder = globalZOrder; }
+    void SetGlobalZOrder(float globalZOrder);
+
+    ax::Renderer* getAxRenderer() const { return _axRenderer; }
 
     int GetRef() override { return Effekseer::ReferenceObject::GetRef(); }
     int AddRef() override { return Effekseer::ReferenceObject::AddRef(); }
@@ -77,6 +79,14 @@ public:
 
 private:
     bool initialize();
+    bool initializeStandardShaders();
+#if AX_ENABLE_CONTEXT_LOSS_RECOVERY
+    ax::EventDispatcher* _eventDispatcher = nullptr;
+    ax::CustomEventListener* _standardShadersRecreated = nullptr;
+    bool _standardShadersDirty = false;
+#endif
+    enum class Geometry { SpriteSnapshot, StaticModel };
+    void submitIndexed(Geometry geometry, int32_t vertexCount, int32_t indexCount, int32_t vertexOffset);
 
     int32_t _squareMaxCount = 0;
     Effekseer::Backend::GraphicsDeviceRef _graphicsDevice;

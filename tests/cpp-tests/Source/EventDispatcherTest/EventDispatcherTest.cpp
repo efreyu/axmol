@@ -1,26 +1,10 @@
 /****************************************************************************
  Copyright (c) 2017-2018 Xiamen Yaji Software Co., Ltd.
- Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+ Copyright (c) 2019-present Simdsoft Limited.
 
  https://axmol.dev/
 
- Permission is hereby granted, free of charge, to any person obtaining a copy
- of this software and associated documentation files (the "Software"), to deal
- in the Software without restriction, including without limitation the rights
- to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- copies of the Software, and to permit persons to whom the Software is
- furnished to do so, subject to the following conditions:
-
- The above copyright notice and this permission notice shall be included in
- all copies or substantial portions of the Software.
-
- THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- THE SOFTWARE.
+ SPDX-License-Identifier: MIT
  ****************************************************************************/
 
 //
@@ -159,8 +143,9 @@ EventDispatcherTests::EventDispatcherTests()
     ADD_TEST_CASE(RegisterAndUnregisterWhileEventHanldingTest);
     ADD_TEST_CASE(WindowEventsTest);
     ADD_TEST_CASE(Issue8194);
-    ADD_TEST_CASE(Issue9898)
+    ADD_TEST_CASE(Issue9898);
     ADD_TEST_CASE(XRInputEventTest);
+    ADD_TEST_CASE(PointerEventSyncTest);
 }
 
 std::string EventDispatcherTestDemo::title() const
@@ -204,6 +189,7 @@ void TouchableSpriteTest::onEnter()
         {
             AXLOGD("sprite began... x = {}, y = {}", locationInNode.x, locationInNode.y);
             target->setOpacity(180);
+            event->stopPropagation();
             return true;
         }
         return false;
@@ -307,6 +293,7 @@ protected:
             {
                 AXLOGD("TouchableSprite: onPointerDown ...");
                 this->setColor(Color32::red);
+                event->stopPropagation();
                 return true;
             }
             return false;
@@ -1043,6 +1030,7 @@ GlobalZTouchTest::GlobalZTouchTest() : _sprite(nullptr), _accum(0)
         {
             AXLOGD("sprite began... x = {}, y = {}", locationInNode.x, locationInNode.y);
             target->setOpacity(180);
+            event->stopPropagation();
             return true;
         }
         return false;
@@ -1136,6 +1124,7 @@ StopPropagationTest::StopPropagationTest()
         if (this->isPointInNode(event->getWorldPoint(), target))
         {
             target->setOpacity(180);
+            event->stopPropagation();
             return true;
         }
 
@@ -1998,4 +1987,192 @@ std::string XRInputEventTest::title() const
 std::string XRInputEventTest::subtitle() const
 {
     return "Press XR controller buttons / move sticks to see events in log and on screen.";
+}
+
+// Related to https://github.com/axmolengine/axmol/issues/3365
+PointerEventSyncTest::PointerEventSyncTest()
+{
+    auto origin = Director::getInstance()->getVisibleOrigin();
+    auto size   = Director::getInstance()->getVisibleSize();
+    auto center = origin + Vec2(size.width * 0.5f, size.height * 0.5f);
+
+    _statusLabel = Label::createWithSystemFont("", "", 13);
+    _statusLabel->setPosition(origin + Vec2(size.width * 0.5f, size.height - 98.0f));
+    addChild(_statusLabel, 10);
+
+    const float squareY      = center.y - 2.0f;
+    const float labelOffsetY = -50.0f;
+
+    // 1. SceneGraphPriority target (Cyan)
+    auto sgSprite = Sprite::create("Images/CyanSquare.png");
+    sgSprite->setScale(0.75f);
+    sgSprite->setPosition(Vec2(center.x - 130.0f, squareY));
+    addChild(sgSprite);
+
+    auto sgLabel = Label::createWithSystemFont("SceneGraph\n(Click/AltTab)", "", 11);
+    sgLabel->setAlignment(TextHAlignment::CENTER);
+    sgLabel->setPosition(sgSprite->getPosition() + Vec2(0.0f, labelOffsetY));
+    addChild(sgLabel);
+
+    auto sgListener           = PointerEventListener::create();
+    sgListener->onPointerDown = [this, sgSprite](PointerEvent* ev) -> bool {
+        ++_sgDown;
+        sgSprite->setColor(Color32::yellow);
+        AXLOGD("[PointerEventSyncTest] SG PointerDown id={}", ev->getPointerId());
+        updateStatusLabel();
+        return true;
+    };
+    sgListener->onPointerUp = [this, sgSprite](PointerEvent* ev) {
+        ++_sgUp;
+        sgSprite->setColor(Color32::white);
+        AXLOGD("[PointerEventSyncTest] SG PointerUp id={}", ev->getPointerId());
+        updateStatusLabel();
+    };
+    sgListener->onPointerCancel = [this, sgSprite](PointerEvent* ev) {
+        ++_sgCancel;
+        sgSprite->setColor(Color32::white);
+        AXLOGD("[PointerEventSyncTest] SG PointerCancel id={}", ev->getPointerId());
+        updateStatusLabel();
+    };
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(sgListener, sgSprite);
+
+    // 2. FixedPriority control target (Magenta)
+    auto fpSprite = Sprite::create("Images/MagentaSquare.png");
+    fpSprite->setScale(0.75f);
+    fpSprite->setPosition(Vec2(center.x, squareY));
+    addChild(fpSprite);
+
+    auto fpLabel = Label::createWithSystemFont("FixedPriority\n(Control)", "", 11);
+    fpLabel->setAlignment(TextHAlignment::CENTER);
+    fpLabel->setPosition(fpSprite->getPosition() + Vec2(0.0f, labelOffsetY));
+    addChild(fpLabel);
+
+    _fixedListener = PointerEventListener::create();
+    _fixedListener->retain();
+    _fixedListener->onPointerDown = [this, fpSprite](PointerEvent* ev) -> bool {
+        auto canvasPos = Director::getInstance()->screenToCanvas(ev->getPoint());
+        auto localPos  = fpSprite->convertToNodeSpace(canvasPos);
+        Rect bounds(Vec2::zero, fpSprite->getContentSize());
+        if (!bounds.containsPoint(localPos))
+            return false;
+        ++_fpDown;
+        fpSprite->setColor(Color32::yellow);
+        updateStatusLabel();
+        return true;
+    };
+    _fixedListener->onPointerUp = [this, fpSprite](PointerEvent*) {
+        ++_fpUp;
+        fpSprite->setColor(Color32::white);
+        updateStatusLabel();
+    };
+    _fixedListener->onPointerCancel = [this, fpSprite](PointerEvent*) {
+        ++_fpCancel;
+        fpSprite->setColor(Color32::white);
+        updateStatusLabel();
+    };
+    _eventDispatcher->addEventListenerWithFixedPriority(_fixedListener, 1);
+
+    // 3. ProtectedNode child target (Yellow)
+    _protectedContainer = ProtectedNode::create();
+    addChild(_protectedContainer);
+
+    auto protSprite = Sprite::create("Images/YellowSquare.png");
+    protSprite->setScale(0.75f);
+    protSprite->setPosition(Vec2(center.x + 130.0f, squareY));
+    _protectedContainer->addProtectedChild(protSprite);
+
+    auto protLabel = Label::createWithSystemFont("ProtectedChild\n(Pause/Resume)", "", 11);
+    protLabel->setAlignment(TextHAlignment::CENTER);
+    protLabel->setPosition(protSprite->getPosition() + Vec2(0.0f, labelOffsetY));
+    addChild(protLabel);
+
+    auto protListener           = PointerEventListener::create();
+    protListener->onPointerDown = [this, protSprite](PointerEvent*) -> bool {
+        ++_protDown;
+        protSprite->setColor(Color32::green);
+        updateStatusLabel();
+        return true;
+    };
+    protListener->onPointerUp = [this, protSprite](PointerEvent*) {
+        ++_protUp;
+        protSprite->setColor(Color32::white);
+        updateStatusLabel();
+    };
+    protListener->onPointerCancel = [this, protSprite](PointerEvent*) {
+        ++_protCancel;
+        protSprite->setColor(Color32::white);
+        updateStatusLabel();
+    };
+    _eventDispatcher->addEventListenerWithSceneGraphPriority(protListener, protSprite);
+
+    // Action buttons for reproducing TransitionScene & ProtectedNode pause/resume
+    auto toggleProtectedItem = MenuItemFont::create("Pause ProtectedNode", [this](Object* sender) {
+        auto* item       = static_cast<MenuItemFont*>(sender);
+        _protectedPaused = !_protectedPaused;
+        if (_protectedPaused)
+        {
+            _eventDispatcher->pauseEventListenersForTarget(_protectedContainer, true);
+            item->setString("Resume ProtectedNode");
+        }
+        else
+        {
+            _eventDispatcher->resumeEventListenersForTarget(_protectedContainer, true);
+            item->setString("Pause ProtectedNode");
+        }
+        updateStatusLabel();
+    });
+    toggleProtectedItem->setFontSizeObj(15);
+    toggleProtectedItem->setPosition(origin + Vec2(size.width * 0.5f - 105.0f, 68.0f));
+
+    auto transitionItem = MenuItemFont::create("Run TransitionFade", [](Object*) {
+        auto nextScene  = PointerEventSyncTest::create();
+        auto transition = TransitionFade::create(0.6f, nextScene);
+        transition->scheduleOnce([](float) {
+            PointerEvent moveEvent;
+            PointerInputState state;
+            state.id             = 0;
+            state.button         = InputButton::None;
+            state.pressedButtons = 0;
+            state.type           = PointerType::Mouse;
+            moveEvent.setPointerInfo(InputPhase::PointerMove, Vec2::zero, state);
+            Director::getInstance()->getEventDispatcher()->dispatchEvent(&moveEvent, true);
+        }, 0.1f, "pointer_event_sync_transition_forced_sort");
+        Director::getInstance()->replaceScene(transition);
+    });
+    transitionItem->setFontSizeObj(15);
+    transitionItem->setPosition(origin + Vec2(size.width * 0.5f + 110.0f, 68.0f));
+
+    auto menu = Menu::create(toggleProtectedItem, transitionItem, nullptr);
+    menu->setPosition(Vec2::zero);
+    addChild(menu);
+
+    updateStatusLabel();
+}
+
+PointerEventSyncTest::~PointerEventSyncTest()
+{
+    if (_fixedListener)
+    {
+        _eventDispatcher->removeEventListener(_fixedListener);
+        AX_SAFE_RELEASE_NULL(_fixedListener);
+    }
+}
+
+void PointerEventSyncTest::updateStatusLabel()
+{
+    if (!_statusLabel)
+        return;
+    _statusLabel->setString(fmt::format("SG(D:{}/U:{}/C:{}) | FP(D:{}/U:{}/C:{}) | Prot(D:{}/U:{}/C:{}, P:{})", _sgDown,
+                                        _sgUp, _sgCancel, _fpDown, _fpUp, _fpCancel, _protDown, _protUp, _protCancel,
+                                        _protectedPaused ? "Y" : "N"));
+}
+
+std::string PointerEventSyncTest::title() const
+{
+    return "Pointer Event Sync Test";
+}
+
+std::string PointerEventSyncTest::subtitle() const
+{
+    return "Click squares, hold+AltTab, test TransitionFade & ProtectedNode";
 }

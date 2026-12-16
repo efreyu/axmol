@@ -1,25 +1,9 @@
 /****************************************************************************
- Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+ Copyright (c) 2019-present Simdsoft Limited.
 
  https://axmol.dev/
 
- Permission is hereby granted, free of charge, to any person obtaining a copy
- of this software and associated documentation files (the "Software"), to deal
- in the Software without restriction, including without limitation the rights
- to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- copies of the Software, and to permit persons to whom the Software is
- furnished to do so, subject to the following conditions:
-
- The above copyright notice and this permission notice shall be included in
- all copies or substantial portions of the Software.
-
- THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- THE SOFTWARE.
+ SPDX-License-Identifier: MIT
  ****************************************************************************/
 
 #include "sceneio/WidgetReader/ButtonReader/ButtonReader.h"
@@ -207,7 +191,7 @@ void ButtonReader::setPropsFromBinary(ax::ui::Widget* widget, CocoLoader* cocoLo
     button->setTitleColor(Color32(cri, cgi, cbi, button->getTitleColor().a));
 }
 
-void ButtonReader::setPropsFromJsonDictionary(Widget* widget, const rapidjson::Value& options)
+void ButtonReader::setPropsFromJsonDictionary(Widget* widget, const simdjson::dom::element& options)
 {
     WidgetReader::setPropsFromJsonDictionary(widget, options);
 
@@ -221,21 +205,21 @@ void ButtonReader::setPropsFromJsonDictionary(Widget* widget, const rapidjson::V
     bool scale9Enable = DICTOOL->getBooleanValue_json(options, P_Scale9Enable);
     button->setScale9Enabled(scale9Enable);
 
-    const rapidjson::Value& normalDic = DICTOOL->getSubDictionary_json(options, P_NormalData);
-    int normalType                    = DICTOOL->getIntValue_json(normalDic, P_ResourceType);
-    std::string normalTexturePath     = this->getResourcePath(normalDic, P_Path, (Widget::TextureResType)normalType);
-    hackAssets[0]                     = normalTexturePath;
+    const simdjson::dom::element& normalDic = DICTOOL->getSubDictionary_json(options, P_NormalData);
+    int normalType                          = DICTOOL->getIntValue_json(normalDic, P_ResourceType);
+    std::string normalTexturePath = this->getResourcePath(normalDic, P_Path, (Widget::TextureResType)normalType);
+    hackAssets[0]                 = normalTexturePath;
     button->loadTextureNormal(normalTexturePath, (Widget::TextureResType)normalType);
 
-    const rapidjson::Value& pressedDic = DICTOOL->getSubDictionary_json(options, P_PressedData);
-    int pressedType                    = DICTOOL->getIntValue_json(pressedDic, P_ResourceType);
+    const simdjson::dom::element& pressedDic = DICTOOL->getSubDictionary_json(options, P_PressedData);
+    int pressedType                          = DICTOOL->getIntValue_json(pressedDic, P_ResourceType);
 
     std::string pressedTexturePath = this->getResourcePath(pressedDic, P_Path, (Widget::TextureResType)pressedType);
     hackAssets[1]                  = pressedTexturePath;
     button->loadTexturePressed(pressedTexturePath, (Widget::TextureResType)pressedType);
 
-    const rapidjson::Value& disabledDic = DICTOOL->getSubDictionary_json(options, P_DisabledData);
-    int disabledType                    = DICTOOL->getIntValue_json(disabledDic, P_ResourceType);
+    const simdjson::dom::element& disabledDic = DICTOOL->getSubDictionary_json(options, P_DisabledData);
+    int disabledType                          = DICTOOL->getIntValue_json(disabledDic, P_ResourceType);
 
     std::string disabledTexturePath = this->getResourcePath(disabledDic, P_Path, (Widget::TextureResType)disabledType);
     hackAssets[2]                   = disabledTexturePath;

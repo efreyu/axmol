@@ -2,31 +2,16 @@
  Copyright (c) 2012 cocos2d-x.org
  Copyright (c) 2013-2016 Chukong Technologies Inc.
  Copyright (c) 2017-2018 Xiamen Yaji Software Co., Ltd.
- Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+ Copyright (c) 2019-present Simdsoft Limited.
 
  https://axmol.dev/
 
- Permission is hereby granted, free of charge, to any person obtaining a copy
- of this software and associated documentation files (the "Software"), to deal
- in the Software without restriction, including without limitation the rights
- to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- copies of the Software, and to permit persons to whom the Software is
- furnished to do so, subject to the following conditions:
-
- The above copyright notice and this permission notice shall be included in
- all copies or substantial portions of the Software.
-
- THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- THE SOFTWARE.
+ SPDX-License-Identifier: MIT
  ****************************************************************************/
 
 #include "SpriteFrameCacheTest.h"
 #include "axmol/base/NinePatchImageParser.h"
+#include "axmol/base/json.h"
 
 using namespace ax;
 
@@ -151,17 +136,21 @@ public:
             return;
         }
 
-        const auto data = FileUtils::getInstance()->getStringFromFile(fullPath);
+        simdjson::PaddedString data;
+        FileUtils::getInstance()->getContents(fullPath, &data);
 
-        rapidjson::Document jDoc;
-        jDoc.Parse(data.c_str());
+        simdjson::dom::parser parser;
+        simdjson::dom::element jDoc;
+        if (parser.parse(data).get(jDoc) != simdjson::SUCCESS)
+            return;
 
         std::string texturePath;
-
-        auto&& metaItr = jDoc.FindMember("meta");
-        if (metaItr != jDoc.MemberEnd())
+        simdjson::dom::object metaObj;
+        if (jDoc["meta"].get_object().get(metaObj) == simdjson::SUCCESS)
         {
-            texturePath = metaItr->value["image"].GetString();
+            std::string_view img;
+            if (metaObj["image"].get_string().get(img) == simdjson::SUCCESS)
+                texturePath = img;
         }
 
         if (!texturePath.empty())
@@ -193,21 +182,26 @@ public:
     void load(std::string_view filePath, Texture2D* texture, SpriteFrameCache& cache) override
     {
         const auto fullPath = FileUtils::getInstance()->fullPathForFilename(filePath);
-        rapidjson::Document jDoc;
-        const auto data = FileUtils::getInstance()->getStringFromFile(fullPath);
-        jDoc.Parse(data.c_str());
+        simdjson::PaddedString data;
+        FileUtils::getInstance()->getContents(fullPath, &data);
 
-        addSpriteFramesWithJson(jDoc, texture, filePath, cache);
+        simdjson::dom::parser parser;
+        simdjson::dom::element jDoc;
+        if (parser.parse(data).get(jDoc) == simdjson::SUCCESS)
+            addSpriteFramesWithJson(jDoc, texture, filePath, cache);
     }
 
     void load(std::string_view filePath, std::string_view textureFileName, SpriteFrameCache& cache) override
     {
         AXASSERT(!textureFileName.empty(), "texture name should not be null");
         const auto fullPath = FileUtils::getInstance()->fullPathForFilename(filePath);
-        rapidjson::Document jDoc;
-        const auto data = FileUtils::getInstance()->getStringFromFile(fullPath);
-        jDoc.Parse(data.c_str());
-        addSpriteFramesWithJson(jDoc, textureFileName, filePath, cache);
+        simdjson::PaddedString data;
+        FileUtils::getInstance()->getContents(fullPath, &data);
+
+        simdjson::dom::parser parser;
+        simdjson::dom::element jDoc;
+        if (parser.parse(data).get(jDoc) == simdjson::SUCCESS)
+            addSpriteFramesWithJson(jDoc, textureFileName, filePath, cache);
     }
 
     void load(const Data& content, Texture2D* texture, SpriteFrameCache& cache) override
@@ -217,25 +211,31 @@ public:
             return;
         }
 
-        rapidjson::Document jDoc;
-        const auto* text = (char*)content.getBytes();
-        jDoc.Parse(text);
-        addSpriteFramesWithJson(jDoc, texture, "by#addSpriteFramesWithFileContent()", cache);
+        simdjson::padded_string padded(reinterpret_cast<const char*>(content.getBytes()), content.getSize());
+        simdjson::dom::parser parser;
+        simdjson::dom::element jDoc;
+        if (parser.parse(padded).get(jDoc) == simdjson::SUCCESS)
+            addSpriteFramesWithJson(jDoc, texture, "by#addSpriteFramesWithFileContent()", cache);
     }
 
     void reload(std::string_view filePath, SpriteFrameCache& cache) override
     {
         const auto fullPath = FileUtils::getInstance()->fullPathForFilename(filePath);
-        rapidjson::Document doc;
-        const auto data = FileUtils::getInstance()->getStringFromFile(fullPath);
-        doc.Parse(data.c_str());
+        simdjson::PaddedString data;
+        FileUtils::getInstance()->getContents(fullPath, &data);
+
+        simdjson::dom::parser parser;
+        simdjson::dom::element doc;
+        if (parser.parse(data).get(doc) != simdjson::SUCCESS)
+            return;
 
         std::string texturePath;
-
-        auto&& metaItr = doc.FindMember("meta");
-        if (metaItr != doc.MemberEnd())
+        simdjson::dom::object metaObj;
+        if (doc["meta"].get_object().get(metaObj) == simdjson::SUCCESS)
         {
-            texturePath = metaItr->value["image"].GetString();
+            std::string_view img;
+            if (metaObj["image"].get_string().get(img) == simdjson::SUCCESS)
+                texturePath = img;
         }
 
         if (!texturePath.empty())
@@ -276,7 +276,39 @@ public:
     }
 
 protected:
-    void addSpriteFramesWithJson(const rapidjson::Document& doc,
+    static std::string_view getString(simdjson::dom::element elem, std::string_view key)
+    {
+        std::string_view val;
+        if (elem[key].get_string().get(val) == simdjson::SUCCESS)
+            return val;
+        return {};
+    }
+
+    static float getFloat(simdjson::dom::element elem, std::string_view key)
+    {
+        double val = 0.0;
+        if (elem[key].get_double().get(val) == simdjson::SUCCESS)
+            return static_cast<float>(val);
+        return 0.0f;
+    }
+
+    static int getInt(simdjson::dom::element elem, std::string_view key)
+    {
+        int64_t val = 0;
+        if (elem[key].get_int64().get(val) == simdjson::SUCCESS)
+            return static_cast<int>(val);
+        return 0;
+    }
+
+    static bool getBool(simdjson::dom::element elem, std::string_view key)
+    {
+        bool val = false;
+        if (elem[key].get_bool().get(val) == simdjson::SUCCESS)
+            return val;
+        return false;
+    }
+
+    void addSpriteFramesWithJson(simdjson::dom::element doc,
                                  std::string_view texturePath,
                                  std::string_view atlasPath,
                                  SpriteFrameCache& cache)
@@ -293,13 +325,13 @@ protected:
         }
     }
 
-    void addSpriteFramesWithJson(const rapidjson::Document& doc,
+    void addSpriteFramesWithJson(simdjson::dom::element doc,
                                  Texture2D* texture,
                                  std::string_view atlasPath,
                                  SpriteFrameCache& cache)
     {
-        auto&& framesItr = doc.FindMember("frames");
-        if (framesItr == doc.MemberEnd())
+        simdjson::dom::array framesArr;
+        if (doc["frames"].get_array().get(framesArr) != simdjson::SUCCESS)
             return;
 
         const auto spriteSheet = std::make_shared<SpriteSheet>();
@@ -310,35 +342,50 @@ protected:
         Image* image               = nullptr;
         NinePatchImageParser parser;
 
-        for (auto&& frameItr : framesItr->value.GetArray())
+        for (simdjson::dom::element frameItr : framesArr)
         {
-            if (!frameItr.IsObject())
+            if (!frameItr.is_object())
             {
                 continue;
             }
 
-            const auto spriteFrameName = frameItr["filename"].GetString();
+            const auto spriteFrameName = getString(frameItr, "filename");
             auto* spriteFrame          = cache.findFrame(spriteFrameName);
             if (spriteFrame)
             {
                 continue;
             }
 
-            const auto frameX      = frameItr["frame"]["x"].GetFloat();
-            const auto frameY      = frameItr["frame"]["y"].GetFloat();
-            const auto frameW      = frameItr["frame"]["w"].GetFloat();
-            const auto frameH      = frameItr["frame"]["h"].GetFloat();
+            simdjson::dom::element frameObj;
+            if (frameItr["frame"].get(frameObj) != simdjson::SUCCESS)
+                continue;
+            const auto frameX      = getFloat(frameObj, "x");
+            const auto frameY      = getFloat(frameObj, "y");
+            const auto frameW      = getFloat(frameObj, "w");
+            const auto frameH      = getFloat(frameObj, "h");
             const auto textureRect = Rect(frameX, frameY, frameW, frameH);
 
-            const auto originalWidth  = frameItr["sourceSize"]["w"].GetInt();
-            const auto originalHeight = frameItr["sourceSize"]["w"].GetInt();
-            const auto originalSize   = Size(originalWidth, originalHeight);
+            simdjson::dom::element sourceSizeObj;
+            int originalWidth  = 0;
+            int originalHeight = 0;
+            if (frameItr["sourceSize"].get(sourceSizeObj) == simdjson::SUCCESS)
+            {
+                originalWidth  = getInt(sourceSizeObj, "w");
+                originalHeight = getInt(sourceSizeObj, "w");
+            }
+            const auto originalSize = Size(originalWidth, originalHeight);
 
-            const auto trimmedWidth  = frameItr["spriteSourceSize"]["w"].GetInt();
-            const auto trimmedHeight = frameItr["spriteSourceSize"]["h"].GetInt();
-            const auto trimmedSize   = Size(trimmedWidth, trimmedHeight);
+            simdjson::dom::element spriteSourceSizeObj;
+            int trimmedWidth  = 0;
+            int trimmedHeight = 0;
+            if (frameItr["spriteSourceSize"].get(spriteSourceSizeObj) == simdjson::SUCCESS)
+            {
+                trimmedWidth  = getInt(spriteSourceSizeObj, "w");
+                trimmedHeight = getInt(spriteSourceSizeObj, "h");
+            }
+            const auto trimmedSize = Size(trimmedWidth, trimmedHeight);
 
-            const auto textureRotated = frameItr["rotated"].GetBool();
+            const auto textureRotated = getBool(frameItr, "rotated");
 
             // create frame
             spriteFrame = SpriteFrame::createWithTexture(
@@ -366,48 +413,63 @@ protected:
         AX_SAFE_DELETE(image);
     }
 
-    void reloadSpriteFramesWithDictionary(const rapidjson::Document& doc,
+    void reloadSpriteFramesWithDictionary(simdjson::dom::element doc,
                                           Texture2D* texture,
                                           std::string_view atlasPath,
                                           SpriteFrameCache& cache)
     {
-        auto&& framesItr = doc.FindMember("frames");
-        if (framesItr == doc.MemberEnd())
+        simdjson::dom::array framesArr;
+        if (doc["frames"].get_array().get(framesArr) != simdjson::SUCCESS)
             return;
 
         const auto spriteSheet = std::make_shared<SpriteSheet>();
         spriteSheet->format    = getFormat();
         spriteSheet->path      = atlasPath;
 
-        for (auto&& frameItr : framesItr->value.GetArray())
+        for (simdjson::dom::element frameItr : framesArr)
         {
-            if (!frameItr.IsObject())
+            if (!frameItr.is_object())
             {
                 continue;
             }
 
-            const auto spriteFrameName = frameItr["filename"].GetString();
+            const auto spriteFrameName = getString(frameItr, "filename");
             auto* spriteFrame          = cache.findFrame(spriteFrameName);
             if (spriteFrame)
             {
                 continue;
             }
 
-            const auto frameX      = frameItr["frame"]["x"].GetFloat();
-            const auto frameY      = frameItr["frame"]["y"].GetFloat();
-            const auto frameW      = frameItr["frame"]["w"].GetFloat();
-            const auto frameH      = frameItr["frame"]["h"].GetFloat();
+            simdjson::dom::element frameObj;
+            if (frameItr["frame"].get(frameObj) != simdjson::SUCCESS)
+                continue;
+            const auto frameX      = getFloat(frameObj, "x");
+            const auto frameY      = getFloat(frameObj, "y");
+            const auto frameW      = getFloat(frameObj, "w");
+            const auto frameH      = getFloat(frameObj, "h");
             const auto textureRect = Rect(frameX, frameY, frameW, frameH);
 
-            const auto originalWidth  = frameItr["sourceSize"]["w"].GetInt();
-            const auto originalHeight = frameItr["sourceSize"]["w"].GetInt();
-            const auto originalSize   = Size(originalWidth, originalHeight);
+            simdjson::dom::element sourceSizeObj;
+            int originalWidth  = 0;
+            int originalHeight = 0;
+            if (frameItr["sourceSize"].get(sourceSizeObj) == simdjson::SUCCESS)
+            {
+                originalWidth  = getInt(sourceSizeObj, "w");
+                originalHeight = getInt(sourceSizeObj, "w");
+            }
+            const auto originalSize = Size(originalWidth, originalHeight);
 
-            const auto trimmedWidth  = frameItr["spriteSourceSize"]["w"].GetInt();
-            const auto trimmedHeight = frameItr["spriteSourceSize"]["h"].GetInt();
-            const auto trimmedSize   = Size(trimmedWidth, trimmedHeight);
+            simdjson::dom::element spriteSourceSizeObj;
+            int trimmedWidth  = 0;
+            int trimmedHeight = 0;
+            if (frameItr["spriteSourceSize"].get(spriteSourceSizeObj) == simdjson::SUCCESS)
+            {
+                trimmedWidth  = getInt(spriteSourceSizeObj, "w");
+                trimmedHeight = getInt(spriteSourceSizeObj, "h");
+            }
+            const auto trimmedSize = Size(trimmedWidth, trimmedHeight);
 
-            const auto textureRotated = frameItr["rotated"].GetBool();
+            const auto textureRotated = getBool(frameItr, "rotated");
 
             // create frame
             spriteFrame = SpriteFrame::createWithTexture(

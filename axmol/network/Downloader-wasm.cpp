@@ -1,32 +1,14 @@
 /****************************************************************************
- Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+ Copyright (c) 2019-present Simdsoft Limited.
 
  https://axmol.dev
 
- Permission is hereby granted, free of charge, to any person obtaining a copy
- of this software and associated documentation files (the "Software"), to deal
- in the Software without restriction, including without limitation the rights
- to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- copies of the Software, and to permit persons to whom the Software is
- furnished to do so, subject to the following conditions:
-
- The above copyright notice and this permission notice shall be included in
- all copies or substantial portions of the Software.
-
- THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- THE SOFTWARE.
+ SPDX-License-Identifier: MIT
  ****************************************************************************/
 
 #include "axmol/platform/FileUtils.h"
 #include "axmol/network/Downloader-wasm.h"
 #include <emscripten.h>
-
-using namespace std;
 
 namespace ax
 {
@@ -44,7 +26,7 @@ struct DownloadContextEmscripten : public IDownloadContext
     virtual ~DownloadContextEmscripten() { AXLOGD("Destruct DownloadContextEmscripten: {}", fmt::ptr(this)); }
 
     emscripten_fetch_t* fetch;
-    shared_ptr<DownloadTask> task;  // reference to DownloadTask, when task finish, release
+    std::shared_ptr<DownloadTask> task;  // reference to DownloadTask, when task finish, release
 };
 
 DownloaderEmscripten::DownloaderEmscripten(const DownloaderHints& hints) : _id(++sDownloaderCounter), hints(hints)
@@ -128,13 +110,13 @@ void DownloaderEmscripten::onLoad(emscripten_fetch_t* fetch)
     }
     auto context = iter->second;
     updateTaskProgressInfo(*context->task, fetch);
-    vector<unsigned char> buf;
+    std::vector<unsigned char> buf;
     downloader->_taskMap.erase(iter);
 
-    string storagePath  = context->task->storagePath;
-    int errCode         = DownloadTask::ERROR_NO_ERROR;
-    int errCodeInternal = 0;
-    string errDescription;
+    std::string storagePath = context->task->storagePath;
+    int errCode             = DownloadTask::ERROR_NO_ERROR;
+    int errCodeInternal     = 0;
+    std::string errDescription;
     do
     {
         auto util = FileUtils::getInstance();
@@ -150,9 +132,9 @@ void DownloaderEmscripten::onLoad(emscripten_fetch_t* fetch)
             }
         }
 
-        string dir;
+        std::string dir;
         size_t found = storagePath.find_last_of("/\\");
-        if (found == string::npos)
+        if (found == std::string::npos)
         {
             errCode         = DownloadTask::ERROR_INVALID_PARAMS;
             errCodeInternal = 0;
@@ -234,7 +216,7 @@ void DownloaderEmscripten::onError(emscripten_fetch_t* fetch)
     }
     auto context = iter->second;
     updateTaskProgressInfo(*context->task, fetch);
-    vector<unsigned char> buf;
+    std::vector<unsigned char> buf;
     downloader->_taskMap.erase(iter);
     downloader->onTaskFinish(*context->task, DownloadTask::ERROR_IMPL_INTERNAL, fetch->status, fetch->statusText, buf);
 

@@ -4,6 +4,11 @@ set(APP_NAME cpp-tests)
 
 project(${APP_NAME})
 
+# Mark the shaders that need more than the default axslcc target profile.
+# Shared with lua-tests, which compiles this shader directory on Android.
+include(${CMAKE_CURRENT_LIST_DIR}/../common/shaders.cmake)
+ax_shader_profile_overrides("${CMAKE_CURRENT_SOURCE_DIR}/Source/Shaders")
+
 if(NOT DEFINED BUILD_ENGINE_DONE)
   if(XCODE)
     set(CMAKE_XCODE_GENERATE_TOP_LEVEL_PROJECT_ONLY TRUE)
@@ -216,6 +221,7 @@ list(APPEND GAME_HEADER
   Source/testResource.h
   Source/ShaderTest/ShaderTest.h
   Source/ShaderTest/ShaderTest2.h
+  Source/ShaderTest/ComputeShaderTest.h
   Source/RendererTest/RendererTest.h
   Source/SpritePolygonTest/SpritePolygonTest.h
   Source/TexturePackerEncryptionTest/TextureAtlasEncryptionTest.h
@@ -302,6 +308,7 @@ list(APPEND GAME_SOURCE
   Source/SchedulerTest/SchedulerTest.cpp
   Source/ShaderTest/ShaderTest.cpp
   Source/ShaderTest/ShaderTest2.cpp
+  Source/ShaderTest/ComputeShaderTest.cpp
   Source/SpineTest/SpineTest.cpp
   Source/Scene3DTest/Scene3DTest.cpp
   Source/MeshRendererTest/DrawNode3D.cpp
@@ -426,7 +433,7 @@ list(APPEND GAME_SOURCE
 
 if(AX_ENABLE_EXT_EFFEKSEER)
   list(APPEND GAME_HEADER Source/EffekseerTest/EffekseerTest.h)
-  list(APPEND GAME_SOURCE Source/EffekseerTest/EffekseerTest.cpp)
+  list(APPEND GAME_SOURCE Source/EffekseerTest/EffekseerTest.cpp Source/EffekseerTest/EffekseerModelTest.cpp)
 endif()
 
 if(AX_ENABLE_VR)

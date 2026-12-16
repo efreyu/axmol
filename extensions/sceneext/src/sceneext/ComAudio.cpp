@@ -1,26 +1,10 @@
 /****************************************************************************
 Copyright (c) 2013-2017 Chukong Technologies Inc.
-Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+Copyright (c) 2019-present Simdsoft Limited.
 
 https://axmol.dev/
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
+SPDX-License-Identifier: MIT
 ****************************************************************************/
 
 #include "sceneext/ComAudio.h"
@@ -67,13 +51,13 @@ bool ComAudio::serialize(void* r)
     do
     {
         AX_BREAK_IF(r == nullptr);
-        SerData* serData          = (SerData*)(r);
-        const rapidjson::Value* v = serData->_rData;
-        stExpCocoNode* cocoNode   = serData->_cocoNode;
-        CocoLoader* cocoLoader    = serData->_cocoLoader;
-        const char* className     = nullptr;
-        const char* comName       = nullptr;
-        const char* file          = nullptr;
+        SerData* serData                = (SerData*)(r);
+        const simdjson::dom::element* v = serData->_rData;
+        stExpCocoNode* cocoNode         = serData->_cocoNode;
+        CocoLoader* cocoLoader          = serData->_cocoLoader;
+        const char* className           = nullptr;
+        const char* comName             = nullptr;
+        const char* file                = nullptr;
         std::string filePath;
         int resType = 0;
         bool loop   = false;
@@ -81,8 +65,8 @@ bool ComAudio::serialize(void* r)
         {
             className = DICTOOL->getStringValue_json(*v, "classname");
             AX_BREAK_IF(className == nullptr);
-            comName                          = DICTOOL->getStringValue_json(*v, "name");
-            const rapidjson::Value& fileData = DICTOOL->getSubDictionary_json(*v, "fileData");
+            comName                                = DICTOOL->getStringValue_json(*v, "name");
+            const simdjson::dom::element& fileData = DICTOOL->getSubDictionary_json(*v, "fileData");
             AX_BREAK_IF(!DICTOOL->checkObjectExist_json(fileData));
             file = DICTOOL->getStringValue_json(fileData, "path");
             AX_BREAK_IF(file == nullptr);

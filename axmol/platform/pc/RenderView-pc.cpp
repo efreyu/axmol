@@ -2,27 +2,11 @@
 Copyright (c) 2010-2012 cocos2d-x.org
 Copyright (c) 2013-2016 Chukong Technologies Inc.
 Copyright (c) 2017-2018 Xiamen Yaji Software Co., Ltd.
-Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+Copyright (c) 2019-present Simdsoft Limited.
 
 https://axmol.dev/
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
+SPDX-License-Identifier: MIT
 
 The RenderView for win32,linux,macos,wasm
 
@@ -272,6 +256,7 @@ struct KeyCodeItem
     KeyboardEvent::KeyCode keyCode;
 };
 
+// clang-format off
 static constexpr KeyCodeItem s_keyCodeItems[] = {
     /* The unknown key */
     {GLFW_KEY_UNKNOWN, KeyboardEvent::KeyCode::KEY_NONE},
@@ -399,7 +384,9 @@ static constexpr KeyCodeItem s_keyCodeItems[] = {
     {GLFW_KEY_RIGHT_ALT, KeyboardEvent::KeyCode::KEY_RIGHT_ALT},
     {GLFW_KEY_RIGHT_SUPER, KeyboardEvent::KeyCode::KEY_HYPER},
     {GLFW_KEY_MENU, KeyboardEvent::KeyCode::KEY_MENU},
-    {GLFW_KEY_LAST, KeyboardEvent::KeyCode::KEY_NONE}};
+    {GLFW_KEY_LAST, KeyboardEvent::KeyCode::KEY_NONE}
+};
+// clang-format on
 
 static uint32_t mapModifiers(int glfwMods)
 {
@@ -895,7 +882,7 @@ void* RenderView::getNativeWindow() const
 #if AX_TARGET_PLATFORM == AX_PLATFORM_WIN32
     return glfwGetWin32Window(_mainWindow);
 #elif AX_TARGET_PLATFORM == AX_PLATFORM_MAC
-    return (void*)glfwGetCocoaWindow(_mainWindow);
+    return (__bridge void*)glfwGetCocoaWindow(_mainWindow);
 #elif AX_TARGET_PLATFORM == AX_PLATFORM_LINUX
 #    if defined(AX_ENABLE_WAYLAND)
     int platform = glfwGetPlatform();
@@ -911,16 +898,11 @@ void* RenderView::getNativeWindow() const
 
 SurfaceHandle RenderView::getNativeDisplay() const
 {
-    auto driverType = GraphicsCore::backend();
-    if (driverType == rhi::GraphicsBackend::Vulkan)
-        return _vkSurface;
-
 #if AX_TARGET_PLATFORM == AX_PLATFORM_WIN32
     return glfwGetWin32Window(_mainWindow);
 #elif AX_TARGET_PLATFORM == AX_PLATFORM_MAC
-    return driverType == rhi::GraphicsBackend::Metal ? (void*)glfwGetCocoaView(_mainWindow)
-                                                     : (void*)glfwGetNSGLContext(_mainWindow);
-    return (void*)glfwGetNSGLContext(_mainWindow);
+    return GraphicsCore::backend() == rhi::GraphicsBackend::Metal ? (__bridge void*)glfwGetCocoaView(_mainWindow)
+                                                                  : (__bridge void*)glfwGetNSGLContext(_mainWindow);
 #elif AX_TARGET_PLATFORM == AX_PLATFORM_LINUX
 #    if defined(AX_ENABLE_WAYLAND)
     int platform = glfwGetPlatform();
@@ -931,6 +913,14 @@ SurfaceHandle RenderView::getNativeDisplay() const
 #else
     return nullptr;
 #endif
+}
+
+SurfaceHandle RenderView::getSurfaceHandle() const
+{
+    if (GraphicsCore::backend() == rhi::GraphicsBackend::Vulkan)
+        return _vkSurface;
+
+    return getNativeDisplay();
 }
 
 WindowPlatform RenderView::getWindowPlatform() const
@@ -1007,6 +997,51 @@ RenderView* RenderView::createWithFullscreen(std::string_view viewName,
     return nullptr;
 }
 
+#if defined(__EMSCRIPTEN__) && __SIZEOF_POINTER__ == 8
+static void installWasm64ShaderSourceLengthFix()
+{
+    // Emscripten's WebGL glue currently reads glShaderSource's GLint lengths
+    // using POINTER_SIZE. Replace only the length load; preserve pointer-width
+    // reads for the string array and avoid copying shader source data.
+    // clang-format off
+    EM_ASM({
+        if (typeof GL === 'undefined' || typeof GL.getSource !== 'function') {
+            console.error('[Axmol] Cannot install the wasm64 glShaderSource length fix: GL.getSource is unavailable.');
+            return;
+        }
+        if (GL.__axmolWasm64ShaderSourceLengthFixed) {
+            return;
+        }
+
+        GL.getSource = function(shader, count, string, length) {
+            var source = '';
+            var stringArray = Number(string);
+            var lengthArray = length ? Number(length) : 0;
+            for (var i = 0; i < count; ++i) {
+                var sourcePtr = Number(HEAPU64[(stringArray + i * 8) / 8]);
+                var sourceLen = length ? HEAP32[(lengthArray + i * 4) / 4] : undefined;
+                source += UTF8ToString(sourcePtr, sourceLen);
+            }
+            if (typeof GLEmulation !== 'undefined') {
+                var type = GLctx.getShaderParameter(GL.shaders[shader], 0x8B4F /* GL_SHADER_TYPE */);
+                if (type == 0x8B30 /* GL_FRAGMENT_SHADER */ &&
+                    (GLEmulation.findToken(source, 'dFdx') || GLEmulation.findToken(source, 'dFdy') ||
+                     GLEmulation.findToken(source, 'fwidth'))) {
+                    source = '#extension GL_OES_standard_derivatives : enable\n' + source;
+                    var extension = GLctx.getExtension('OES_standard_derivatives');
+                    if (!extension && GL.debug && typeof dbg === 'function') {
+                        dbg('Shader attempts to use the standard derivatives extension which is not available.');
+                    }
+                }
+            }
+            return source;
+        };
+        GL.__axmolWasm64ShaderSourceLengthFixed = true;
+    });
+    // clang-format on
+}
+#endif
+
 bool RenderView::initWithRect(std::string_view viewName, const ax::Rect& rect, float windowZoomFactor, bool resizable)
 {
     _viewName         = viewName;
@@ -1025,11 +1060,24 @@ bool RenderView::initWithRect(std::string_view viewName, const ax::Rect& rect, f
 #if AX_GLES_PROFILE
         glfwWindowHint(GLFW_CLIENT_API, GLFW_OPENGL_ES_API);
         glfwWindowHint(GLFW_CONTEXT_CREATION_API, GLFW_EGL_CONTEXT_API);
+#    if AX_TARGET_PLATFORM == AX_PLATFORM_WIN32
+        // Prefer GLES 3.1 for compute and fall back to the engine minimum.
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
+#    else
         glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, AX_GLES_PROFILE / AX_GLES_PROFILE_DEN);
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, (AX_GLES_PROFILE % AX_GLES_PROFILE_DEN) / 10);
+#    endif
 #else
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);  // We want OpenGL 3.3
+#    if AX_TARGET_PLATFORM == AX_PLATFORM_WIN32 || AX_TARGET_PLATFORM == AX_PLATFORM_LINUX
+        // Prefer a compute-capable context. Window creation retries with the
+        // engine minimum (GL 3.3) below when GL 4.3 is unavailable.
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
         glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+#    else
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+#    endif
         glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);  // We don't want the old OpenGL
 #endif
     }
@@ -1066,9 +1114,33 @@ bool RenderView::initWithRect(std::string_view viewName, const ax::Rect& rect, f
     glfwWindowHint(GLFW_SCALE_TO_MONITOR, _renderScaleMode == RenderScaleMode::Physical ? GLFW_TRUE : GLFW_FALSE);
 #endif
 
-    _mainWindow =
-        glfwCreateWindow(static_cast<int>(std::lround(requestWinSize.width)),
-                         static_cast<int>(std::lround(requestWinSize.height)), _viewName.c_str(), _monitor, nullptr);
+    const auto createMainWindow = [&]() {
+        return glfwCreateWindow(static_cast<int>(std::lround(requestWinSize.width)),
+                                static_cast<int>(std::lround(requestWinSize.height)), _viewName.c_str(), _monitor,
+                                nullptr);
+    };
+
+    _mainWindow = createMainWindow();
+#if AX_ENABLE_GL && !AX_GLES_PROFILE && \
+    (AX_TARGET_PLATFORM == AX_PLATFORM_WIN32 || AX_TARGET_PLATFORM == AX_PLATFORM_LINUX)
+    if (!_mainWindow && fallbackGL)
+    {
+        AXLOGD("OpenGL 4.3 context is unavailable; falling back to OpenGL 3.3");
+        _glfwError.clear();
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+        _mainWindow = createMainWindow();
+    }
+#elif AX_ENABLE_GL && AX_GLES_PROFILE && AX_TARGET_PLATFORM == AX_PLATFORM_WIN32
+    if (!_mainWindow && fallbackGL)
+    {
+        AXLOGD("OpenGL ES 3.1 context is unavailable; falling back to OpenGL ES 3.0");
+        _glfwError.clear();
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 0);
+        _mainWindow = createMainWindow();
+    }
+#endif
     if (_mainWindow == nullptr)
     {
         std::string message = "Can't create window";
@@ -1090,6 +1162,10 @@ bool RenderView::initWithRect(std::string_view viewName, const ax::Rect& rect, f
     {
         glfwMakeContextCurrent(_mainWindow);
         GraphicsCore::activate();
+
+#    if defined(__EMSCRIPTEN__) && __SIZEOF_POINTER__ == 8
+        installWasm64ShaderSourceLengthFix();
+#    endif
 
         glfwSetWindowUserPointer(_mainWindow, gl::__state);
     }
@@ -1878,6 +1954,10 @@ void RenderView::onGLFWWindowFocusCallback(GLFWwindow* /*window*/, int focused)
     }
     else
     {
+#if !defined(__EMSCRIPTEN__)
+        _pressedButtons = 0;
+#endif
+        InputSystem::getInstance()->resetInput();
         Director::getInstance()->getEventDispatcher()->dispatchCustomEvent(RenderView::EVENT_WINDOW_UNFOCUSED, nullptr);
     }
 }

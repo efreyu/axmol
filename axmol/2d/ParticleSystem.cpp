@@ -4,27 +4,11 @@ Copyright (c) 2010-2012 cocos2d-x.org
 Copyright (c) 2011      Zynga Inc.
 Copyright (c) 2013-2016 Chukong Technologies Inc.
 Copyright (c) 2017-2018 Xiamen Yaji Software Co., Ltd.
-Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+Copyright (c) 2019-present Simdsoft Limited.
 
 https://axmol.dev/
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
+SPDX-License-Identifier: MIT
 ****************************************************************************/
 
 // ideas taken from:
@@ -57,8 +41,6 @@ THE SOFTWARE.
 #include "axmol/base/Utils.h"
 #include "axmol/renderer/TextureCache.h"
 #include "axmol/platform/FileUtils.h"
-
-using namespace std;
 
 namespace ax
 {
@@ -417,7 +399,7 @@ bool ParticleSystem::initWithFile(std::string_view plistFile)
 
     // FIXME: compute path from a path, should define a function somewhere to do it
     auto listFilePath = plistFile;
-    if (listFilePath.find('/') != string::npos)
+    if (listFilePath.find('/') != std::string::npos)
     {
         listFilePath = listFilePath.substr(0, listFilePath.rfind('/') + 1);
         ret          = this->initWithDictionary(dict, listFilePath);
@@ -596,9 +578,9 @@ bool ParticleSystem::initWithDictionary(const ValueMap& dictionary, std::string_
 
                 size_t rPos = textureName.rfind('/');
 
-                if (rPos != string::npos)
+                if (rPos != std::string::npos)
                 {
-                    string textureDir = textureName.substr(0, rPos + 1);
+                    std::string textureDir = textureName.substr(0, rPos + 1);
 
                     if (!dirname.empty() && textureDir != dirname)
                     {
@@ -2301,7 +2283,7 @@ void ParticleEmissionMaskCache::bakeEmissionMask(std::string_view maskId,
     AXASSERT(img, "image texture was nullptr.");
     AXASSERT(img->hasAlpha(), "image data should contain an alpha channel.");
 
-    vector<Vec2> points;
+    std::vector<Vec2> points;
 
     auto data = img->getData();
     auto w    = img->getWidth();

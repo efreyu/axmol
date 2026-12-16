@@ -1,26 +1,10 @@
 /****************************************************************************
 
-Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+Copyright (c) 2019-present Simdsoft Limited.
 
  https://axmol.dev/
 
- Permission is hereby granted, free of charge, to any person obtaining a copy
- of this software and associated documentation files (the "Software"), to deal
- in the Software without restriction, including without limitation the rights
- to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- copies of the Software, and to permit persons to whom the Software is
- furnished to do so, subject to the following conditions:
-
- The above copyright notice and this permission notice shall be included in
- all copies or substantial portions of the Software.
-
- THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- THE SOFTWARE.
+ SPDX-License-Identifier: MIT
 
  A simple JsonWriter implementation like dotnet Utf8JsonWriter API.
 
@@ -29,6 +13,7 @@ Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
 #pragma once
 
 #include <string_view>
+#include <type_traits>
 
 #include "axmol/tlx/byte_buffer.hpp"
 #include "axmol/tlx/format.hpp"
@@ -53,7 +38,11 @@ public:
     }
     ~JsonWriter() {}
 
-    explicit JsonWriter(const JsonWriterOptions& options) { setOptions(options); }
+    explicit JsonWriter(const JsonWriterOptions& options)
+    {
+        setOptions(options);
+        _buffer.reserve(_options.initialBufferSize);
+    }
 
     void setOptions(const JsonWriterOptions& options) { _options = options; }
 
@@ -63,11 +52,14 @@ public:
     }
 
 #pragma region write values
-    void writeBoolValue(bool value) { writeUnquoteValue(value); }
-    void writeNumberValue(int value) { writeUnquoteValue(value); }
-    void writeNumberValue(long long value) { writeUnquoteValue(value); }
-    void writeNumberValue(double value) { writeUnquoteValue(value); }
-    void writeNullValue() { writeUnquoteValue("null"sv); }
+    void writeBoolValue(bool value) { writeRawToken(value ? "true"sv : "false"sv); }
+    template <typename _Nty>
+        requires(std::is_arithmetic_v<_Nty> && !std::is_same_v<std::remove_cv_t<_Nty>, bool>)
+    void writeNumberValue(_Nty value)
+    {
+        writeUnquoteValue(value);
+    }
+    void writeNullValue() { writeRawToken("null"sv); }
 
     void writeStringValue(std::string_view value) { writeQuoteValue(value); }
 
@@ -83,19 +75,11 @@ public:
     void writeBool(std::string_view propertyName, bool value)
     {
         writePropertyName(propertyName);
-        writeNumberValue(value);
+        writeBoolValue(value);
     }
-    void writeNumber(std::string_view propertyName, int value)
-    {
-        writePropertyName(propertyName);
-        writeNumberValue(value);
-    }
-    void writeNumber(std::string_view propertyName, long long value)
-    {
-        writePropertyName(propertyName);
-        writeNumberValue(value);
-    }
-    void writeNumber(std::string_view propertyName, double value)
+    template <typename _Nty>
+        requires(std::is_arithmetic_v<_Nty> && !std::is_same_v<std::remove_cv_t<_Nty>, bool>)
+    void writeNumber(std::string_view propertyName, _Nty value)
     {
         writePropertyName(propertyName);
         writeNumberValue(value);
@@ -145,13 +129,83 @@ public:
             _pendingValue = true;
         }
         _buffer.push_back('"');
-        _buffer += propertyName;
+        writeEscapedString(propertyName);
         _buffer += "\":"sv;
         if constexpr (_Pretty)
             _buffer.push_back(_options.indentChar);
     }
 
 protected:
+    void writeEscapedString(std::string_view value)
+    {
+        size_t chunkStart = 0;
+        const size_t len  = value.size();
+        for (size_t i = 0; i < len; ++i)
+        {
+            const unsigned char ch = static_cast<unsigned char>(value[i]);
+            std::string_view esc;
+            char unicodeBuf[6];
+            switch (ch)
+            {
+            case '"':
+                esc = "\\\""sv;
+                break;
+            case '\\':
+                esc = "\\\\"sv;
+                break;
+            case '\b':
+                esc = "\\b"sv;
+                break;
+            case '\f':
+                esc = "\\f"sv;
+                break;
+            case '\n':
+                esc = "\\n"sv;
+                break;
+            case '\r':
+                esc = "\\r"sv;
+                break;
+            case '\t':
+                esc = "\\t"sv;
+                break;
+            default:
+                if (ch < 0x20)
+                {
+                    static constexpr char kHexDigits[] = "0123456789abcdef";
+                    unicodeBuf[0]                      = '\\';
+                    unicodeBuf[1]                      = 'u';
+                    unicodeBuf[2]                      = '0';
+                    unicodeBuf[3]                      = '0';
+                    unicodeBuf[4]                      = kHexDigits[(ch >> 4) & 0x0F];
+                    unicodeBuf[5]                      = kHexDigits[ch & 0x0F];
+                    esc                                = std::string_view{unicodeBuf, sizeof(unicodeBuf)};
+                    break;
+                }
+                continue;
+            }
+            if (i > chunkStart)
+                _buffer += value.substr(chunkStart, i - chunkStart);
+            _buffer += esc;
+            chunkStart = i + 1;
+        }
+        if (chunkStart < len)
+            _buffer += value.substr(chunkStart);
+    }
+
+    void writeRawToken(std::string_view token)
+    {
+        if constexpr (_Pretty)
+            if (!_pendingValue)
+                fillIndentChars();
+
+        _buffer += token;
+        _buffer.push_back(',');
+        if constexpr (_Pretty)
+            _buffer.push_back('\n');
+
+        _pendingValue = false;
+    }
+
     void writeQuoteValue(const std::string_view& value)
     {
         if constexpr (_Pretty)
@@ -159,7 +213,7 @@ protected:
                 fillIndentChars();
 
         _buffer.push_back('"');
-        _buffer += value;
+        writeEscapedString(value);
         _buffer += "\","sv;
         if constexpr (_Pretty)
             _buffer.push_back('\n');

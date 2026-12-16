@@ -1,26 +1,10 @@
 /****************************************************************************
  Copyright (c) 2013 cocos2d-x.org
- Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+ Copyright (c) 2019-present Simdsoft Limited.
 
  https://axmol.dev/
 
- Permission is hereby granted, free of charge, to any person obtaining a copy
- of this software and associated documentation files (the "Software"), to deal
- in the Software without restriction, including without limitation the rights
- to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- copies of the Software, and to permit persons to whom the Software is
- furnished to do so, subject to the following conditions:
-
- The above copyright notice and this permission notice shall be included in
- all copies or substantial portions of the Software.
-
- THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- THE SOFTWARE.
+ SPDX-License-Identifier: MIT
  ****************************************************************************/
 
 #pragma once
@@ -118,25 +102,25 @@ protected:
     ax::Node* nodeWithFlatBuffersFile(std::string_view fileName, const ccNodeLoadCallback& callback);
     ax::Node* nodeWithFlatBuffers(const flatbuffers::NodeTree* nodetree, const ccNodeLoadCallback& callback);
 
-    ax::Node* loadNode(const rapidjson::Value& json);
+    ax::Node* loadNode(const simdjson::dom::element& json);
 
-    void locateNodeWithMulresPosition(ax::Node* node, const rapidjson::Value& json);
+    void locateNodeWithMulresPosition(ax::Node* node, const simdjson::dom::element& json);
 
-    void initNode(ax::Node* node, const rapidjson::Value& json);
+    void initNode(ax::Node* node, const simdjson::dom::element& json);
 
     // load nodes
-    ax::Node* loadSimpleNode(const rapidjson::Value& json);
-    ax::Node* loadSubGraph(const rapidjson::Value& json);
-    ax::Node* loadSprite(const rapidjson::Value& json);
-    ax::Node* loadParticle(const rapidjson::Value& json);
-    ax::Node* loadTMXTiledMap(const rapidjson::Value& json);
+    ax::Node* loadSimpleNode(const simdjson::dom::element& json);
+    ax::Node* loadSubGraph(const simdjson::dom::element& json);
+    ax::Node* loadSprite(const simdjson::dom::element& json);
+    ax::Node* loadParticle(const simdjson::dom::element& json);
+    ax::Node* loadTMXTiledMap(const simdjson::dom::element& json);
 
     // load gui
-    ax::Node* loadWidget(const rapidjson::Value& json);
+    ax::Node* loadWidget(const simdjson::dom::element& json);
 
     // load component
-    ax::Component* loadComponent(const rapidjson::Value& json);
-    ax::Component* loadComAudio(const rapidjson::Value& json);
+    ax::Component* loadComponent(const simdjson::dom::element& json);
+    ax::Component* loadComAudio(const simdjson::dom::element& json);
 
     bool isWidget(std::string_view type);
     bool isCustomWidget(std::string_view type);
@@ -147,12 +131,12 @@ protected:
     inline void reconstructNestNode(ax::Node* node);
     static inline std::string_view getExtentionName(std::string_view name);
 
-    typedef std::function<ax::Node*(const rapidjson::Value& json)> NodeCreateFunc;
+    typedef std::function<ax::Node*(const simdjson::dom::element& json)> NodeCreateFunc;
     typedef std::pair<std::string, NodeCreateFunc> Pair;
 
     std::unordered_map<std::string, NodeCreateFunc> _funcs;
 
-    typedef std::function<ax::Component*(const rapidjson::Value& json)> ComponentCreateFunc;
+    typedef std::function<ax::Component*(const simdjson::dom::element& json)> ComponentCreateFunc;
     typedef std::pair<std::string, ComponentCreateFunc> ComponentPair;
 
     std::unordered_map<std::string, ComponentCreateFunc> _componentFuncs;

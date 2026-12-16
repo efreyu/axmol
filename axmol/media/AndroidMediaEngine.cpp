@@ -1,25 +1,9 @@
 /****************************************************************************
- Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+ Copyright (c) 2019-present Simdsoft Limited.
 
  https://axmol.dev/
 
- Permission is hereby granted, free of charge, to any person obtaining a copy
- of this software and associated documentation files (the "Software"), to deal
- in the Software without restriction, including without limitation the rights
- to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- copies of the Software, and to permit persons to whom the Software is
- furnished to do so, subject to the following conditions:
-
- The above copyright notice and this permission notice shall be included in
- all copies or substantial portions of the Software.
-
- THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- THE SOFTWARE.
+ SPDX-License-Identifier: MIT
  ****************************************************************************/
 
 #if defined(__ANDROID__)
@@ -128,6 +112,18 @@ bool AndroidMediaEngine::setRate(double fRate)
 {
     return _mediaPlayer && JniHelper::callBooleanMethod(className, "setRate", _mediaPlayer, fRate);
 }
+bool AndroidMediaEngine::setVolume(double volume)
+{
+    if (!_mediaPlayer || !JniHelper::callBooleanMethod(className, "setVolume", _mediaPlayer, volume))
+        return false;
+
+    _volume = volume;
+    return true;
+}
+double AndroidMediaEngine::getVolume() const
+{
+    return _volume;
+}
 bool AndroidMediaEngine::setCurrentTime(double fSeekTimeInSec)
 {
     return _mediaPlayer && JniHelper::callBooleanMethod(className, "setCurrentTime", _mediaPlayer, fSeekTimeInSec);
@@ -162,15 +158,26 @@ bool AndroidMediaEngine::transferVideoFrame()
         if (!_frameBuffer1.empty())
         {
             _frameBuffer2.swap(_frameBuffer1);
-            lck.unlock();  // unlock immidiately before invoke user callback (maybe upload buffer to GPU)
-
-            auto& buffer = _frameBuffer2;
-
-            ax::MEVideoFrame frame{buffer.data(), buffer.data() + _cbcrOffset, buffer.size(),
+            auto& buffer          = _frameBuffer2;
+            const auto cbcrOffset = _cbcrOffset;
+            ax::MEVideoFrame frame{buffer.data(), nullptr, buffer.size(),
                                    ax::MEVideoPixelDesc{static_cast<ax::MEVideoPixelFormat>(_videoPF), _outputDim},
                                    _videoDim};
             frame._vpd._rotation = _videoRotation;
-            assert(static_cast<int>(frame._dataLen) >= frame._vpd._dim.x * frame._vpd._dim.y * 3 / 2);
+            lck.unlock();  // Upload without holding the producer lock.
+
+            const auto [width, height] = frame._vpd._dim;
+            const int64_t yBytes       = int64_t{width} * height;
+            const int64_t chromaPlane  = int64_t{width / 2} * (height / 2);
+            // VideoPlayer starts I420's V plane at CbCr + yBytes/4; NV12 reads interleaved UV.
+            const auto uvBytes  = chromaPlane + (frame._vpd._PF == MEVideoPixelFormat::I420 ? yBytes / 4 : chromaPlane);
+            const auto required = std::max(yBytes, cbcrOffset + uvBytes);
+            if (width < 2 || height < 2 || cbcrOffset < 0 || int64_t(buffer.size()) < required)
+            {
+                buffer.clear();
+                return false;
+            }
+            frame._cbcrDataPointer = buffer.data() + cbcrOffset;
             _onVideoFrame(frame);
             _frameBuffer2.clear();
             return true;
@@ -187,6 +194,7 @@ void AndroidMediaEngine::_setVideoMeta(int outputX,
                                        int rotation,
                                        int videoPF)
 {
+    std::lock_guard<std::mutex> lock(_frameBuffer1Mtx);
     _outputDim.set(outputX, outputY);
     _videoDim.set(videoX, videoY);
     _cbcrOffset    = cbcrOffset;

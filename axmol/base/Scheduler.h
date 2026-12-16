@@ -4,27 +4,11 @@ Copyright (c) 2010-2012 cocos2d-x.org
 Copyright (c) 2011      Zynga Inc.
 Copyright (c) 2013-2016 Chukong Technologies Inc.
 Copyright (c) 2017-2018 Xiamen Yaji Software Co., Ltd.
-Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+Copyright (c) 2019-present Simdsoft Limited.
 
 https://axmol.dev/
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
+SPDX-License-Identifier: MIT
 ****************************************************************************/
 
 #pragma once
@@ -32,8 +16,9 @@ THE SOFTWARE.
 #include <functional>
 #include <mutex>
 #include <set>
-#include "axmol/tlx/vector.hpp"
 #include "axmol/base/Object.h"
+#include "axmol/base/RefPtr.h"
+#include "axmol/base/TargetWavePool.h"
 #include "axmol/base/Vector.h"
 
 namespace ax
@@ -173,10 +158,28 @@ struct SchedHandle
 
 struct TimerHandle
 {
-    Vector<Timer*> timers;
-    int timerIndex;
-    Timer* currentTimer;
-    bool paused;
+    struct Entry
+    {
+        RefPtr<Timer> timer;
+        uint32_t wave = 0;  // First batch that can tick this new or reset timer.
+    };
+
+    static constexpr uint32_t kInvalidIndex = ~0u;
+
+    void* target = nullptr;
+    std::vector<Entry> timers;
+    Timer* currentTimer = nullptr;
+    int timerIndex      = 0;
+    uint32_t prev       = kInvalidIndex;
+    uint32_t next       = kInvalidIndex;
+    bool paused         = false;
+    bool wavePending    = false;  // This slot is already queued for the next batch.
+
+    TimerHandle()                                  = default;
+    TimerHandle(const TimerHandle&)                = delete;
+    TimerHandle& operator=(const TimerHandle&)     = delete;
+    TimerHandle(TimerHandle&&) noexcept            = default;
+    TimerHandle& operator=(TimerHandle&&) noexcept = default;
 };
 
 #if AX_ENABLE_SCRIPT_BINDING
@@ -483,7 +486,11 @@ protected:
 
     void activeWaitList();
 
-    void unscheduleAllForTarget(std::unordered_map<void*, TimerHandle>::iterator& timerIt);
+    using TimerPool                         = TargetWavePool<void, TimerHandle>;
+    static constexpr uint32_t kInvalidIndex = TimerPool::kInvalidIndex;
+
+    void retireTimerSlot(uint32_t slotIdx);
+    void stepTimerSlot(uint32_t slotIdx, float dt, uint32_t execWave, bool exactWave);
 
     float _timeScale;
 
@@ -496,21 +503,38 @@ protected:
     tlx::pod_vector<SchedHandle*> _updates0List;    // list priority == 0
     tlx::pod_vector<SchedHandle*> _updatesPosList;  // list priority > 0
     // weak reference SchedHandle map used to fetch quickly the list entries for pause,delete,etc
-    std::unordered_map<void*, SchedHandle*> _schedIndexMap;
+    tlx::hash_map<void*, SchedHandle*> _schedIndexMap;
 
     // the vector holds list entries that needs to be deleted after update
     tlx::pod_vector<SchedHandle*> _updateDeleteVector;
 
     // Used for "selectors with interval"
-    std::unordered_map<void*, TimerHandle> _timersMap;
-    struct TimerHandle* _currentTarget;
-    bool _currentTargetSalvaged;
+    TimerPool _timers;
     // If true unschedule will not remove anything from a hash. Elements will only be marked for deletion.
     bool _indexMapLocked;
 
 #if AX_ENABLE_SCRIPT_BINDING
     Vector<SchedulerScriptHandlerEntry*> _scriptHandlerEntries;
 #endif
+
+private:
+    template <class MatchFn, class CreateFn>
+    void scheduleTimer(void* target,
+                       float interval,
+                       unsigned int repeat,
+                       float delay,
+                       bool paused,
+                       const MatchFn& matchFn,
+                       const CreateFn& createFn);
+    template <class MatchFn>
+    void unscheduleTimer(const void* target, const MatchFn& matchFn);
+    template <class MatchFn>
+    bool isTimerScheduled(const void* target, const MatchFn& matchFn) const;
+
+    void removeTimerAt(uint32_t slotIdx, ssize_t index);
+
+    // Monotonic counter bumped before creating a timer so scheduleTimer() only re-checks on nested schedules.
+    uint64_t _timerScheduleEpoch = 0;
 };
 
 // end of base group

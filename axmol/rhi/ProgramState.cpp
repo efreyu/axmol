@@ -1,35 +1,21 @@
 /****************************************************************************
  Copyright (c) 2018-2019 Xiamen Yaji Software Co., Ltd.
- Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+ Copyright (c) 2019-present Simdsoft Limited.
 
  https://axmol.dev/
 
- Permission is hereby granted, free of charge, to any person obtaining a copy
- of this software and associated documentation files (the "Software"), to deal
- in the Software without restriction, including without limitation the rights
- to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- copies of the Software, and to permit persons to whom the Software is
- furnished to do so, subject to the following conditions:
-
- The above copyright notice and this permission notice shall be included in
- all copies or substantial portions of the Software.
-
- THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- THE SOFTWARE.
+ SPDX-License-Identifier: MIT
  ****************************************************************************/
 
 #include "axmol/rhi/ProgramState.h"
 #include "axmol/rhi/Program.h"
 #include "axmol/rhi/Texture.h"
+#include "axmol/rhi/SamplerRegistry.h"
 #include "axmol/base/EventDispatcher.h"
 #include "axmol/base/EventType.h"
 #include "axmol/base/Director.h"
 #include <algorithm>
+#include <bit>
 #include "xxhash/xxhash.h"
 
 namespace ax::rhi
@@ -148,6 +134,65 @@ void TextureBindingSet::releaseTextures()
     this->runtimeLocation = -1;
 }
 
+StorageBufferBindingSet::StorageBufferBindingSet(const StorageBufferBindingSet& other)
+{
+    assign(other);
+}
+
+StorageBufferBindingSet::StorageBufferBindingSet(StorageBufferBindingSet&& other) noexcept
+{
+    swap(other);
+}
+
+StorageBufferBindingSet& StorageBufferBindingSet::operator=(const StorageBufferBindingSet& other) noexcept
+{
+    assign(other);
+    return *this;
+}
+
+StorageBufferBindingSet& StorageBufferBindingSet::operator=(StorageBufferBindingSet&& other) noexcept
+{
+    swap(other);
+    return *this;
+}
+
+StorageBufferBindingSet::~StorageBufferBindingSet()
+{
+    releaseBuffer();
+}
+
+void StorageBufferBindingSet::assign(const StorageBufferBindingSet& other)
+{
+    if (this != &other)
+        setBuffer(other.runtimeLocation, other.buffer, other.access);
+}
+
+void StorageBufferBindingSet::swap(StorageBufferBindingSet& other)
+{
+    if (this != &other)
+    {
+        std::swap(runtimeLocation, other.runtimeLocation);
+        std::swap(buffer, other.buffer);
+        std::swap(access, other.access);
+    }
+}
+
+void StorageBufferBindingSet::setBuffer(int slot, rhi::Buffer* newBuffer, BufferAccess newAccess)
+{
+    AX_SAFE_RETAIN(newBuffer);
+    releaseBuffer();
+    runtimeLocation = slot;
+    buffer          = newBuffer;
+    access          = newAccess;
+}
+
+void StorageBufferBindingSet::releaseBuffer()
+{
+    AX_SAFE_RELEASE(buffer);
+    runtimeLocation = -1;
+    access          = BufferAccess::READ_ONLY;
+}
+
 /* CLASS ProgramState */
 ProgramState::ProgramState(Program* program)
 {
@@ -165,8 +210,8 @@ bool ProgramState::init(Program* program)
     const auto programId = program->getProgramId();
     if (programId < ProgramType::BUILTIN_COUNT)
     {
-        this->_batchId     = programId;
-        this->_isBatchable = true;
+        _batchMode = BatchMode::ProgramOnly;
+        rebuildBatchId();
     }
 
 #if AX_ENABLE_CONTEXT_LOSS_RECOVERY
@@ -178,10 +223,31 @@ bool ProgramState::init(Program* program)
     return true;
 }
 
+void ProgramState::rebuildBatchId()
+{
+    _batchId = _program->getProgramId();
+    if (_batchMode == BatchMode::UniformAware)
+        _batchId = XXH64(_uniformBuffer.data(), _uniformBuffer.size(), _batchId);
+    if (_samplerOverrides.empty())
+        return;
+
+    // Reflection order is independent of the order in which overrides were set.
+    for (const auto& sampler : _program->getActiveSamplerInfos())
+    {
+        if (sampler.presetIndex >= 0)
+            continue;
+        if (const auto id = getSamplerOverride(sampler.binding))
+        {
+            const auto key = (static_cast<uint64_t>(sampler.binding) << 32) | id.value;
+            _batchId       = XXH64(&key, sizeof(key), _batchId);
+        }
+    }
+}
+
 void ProgramState::updateBatchId()
 {
-    _batchId     = XXH64(_uniformBuffer.data(), _uniformBuffer.size(), _program->getProgramId());
-    _isBatchable = true;
+    _batchMode = BatchMode::UniformAware;
+    rebuildBatchId();
 }
 
 void ProgramState::remapTextureRuntimeLocations()
@@ -211,12 +277,14 @@ ProgramState::~ProgramState()
 
 ProgramState* ProgramState::clone() const
 {
-    ProgramState* cp        = new ProgramState(_program);
-    cp->_textureBindingSets = _textureBindingSets;
+    ProgramState* cp              = new ProgramState(_program);
+    cp->_textureBindingSets       = _textureBindingSets;
+    cp->_storageBufferBindingSets = _storageBufferBindingSets;
+    cp->_samplerOverrides         = _samplerOverrides;
 
     cp->_uniformBuffer = _uniformBuffer;
     cp->_batchId       = this->_batchId;
-    cp->_isBatchable   = this->_isBatchable;
+    cp->_batchMode     = _batchMode;
     return cp;
 }
 
@@ -253,6 +321,54 @@ void ProgramState::setUniform(const rhi::UniformLocation& uniformLocation, const
     }
 }
 
+void ProgramState::setUniformBlock(int binding, const void* data, size_t size)
+{
+    if (!data || size == 0)
+        return;
+
+    const auto& blocks = _program->getActiveUniformBlockInfos();
+    auto it            = std::find_if(blocks.begin(), blocks.end(),
+                                      [binding](const UniformBlockInfo& info) { return info.binding == binding; });
+    if (it == blocks.end())
+        return;
+
+    const auto copySize = (std::min)(size, static_cast<size_t>(it->sizeBytes));
+    assert(it->cpuOffset + copySize <= _uniformBuffer.size());
+    memcpy(_uniformBuffer.data() + it->cpuOffset, data, copySize);
+}
+
+bool ProgramState::setUniformBlock(ShaderStage stage, std::string_view blockName, const void* data, size_t size)
+{
+    if (!data || size == 0 || blockName.empty())
+        return false;
+
+    for (const auto& block : _program->getActiveUniformBlockInfos())
+    {
+        if (block.stage != stage)
+            continue;
+
+        auto reflectedName                             = block.name;
+        constexpr std::string_view generatedPrefixes[] = {"type_", "type."};
+        for (const auto prefix : generatedPrefixes)
+        {
+            if (reflectedName.starts_with(prefix))
+            {
+                reflectedName.remove_prefix(prefix.size());
+                break;
+            }
+        }
+        if (reflectedName != blockName)
+            continue;
+
+        const auto copySize = (std::min)(size, static_cast<size_t>(block.sizeBytes));
+        assert(block.cpuOffset + copySize <= _uniformBuffer.size());
+        memcpy(_uniformBuffer.data() + block.cpuOffset, data, copySize);
+        return true;
+    }
+
+    return false;
+}
+
 void ProgramState::setTexture(rhi::Texture* texture)
 {
     auto location = getUniformLocation(rhi::Uniform::TEXTURE);
@@ -286,6 +402,59 @@ void ProgramState::setTextureArray(const rhi::UniformLocation& uniformLocation,
         auto& bindingSet = _textureBindingSets[uniformLocation.location];
         bindingSet.setTextureArray(uniformLocation.runtimeLocation, slots, textures);
     }
+}
+
+void ProgramState::setStorageBuffer(int binding, rhi::Buffer* buffer, BufferAccess access)
+{
+    if (binding < 0)
+        return;
+
+    auto& bindingSet = _storageBufferBindingSets[binding];
+    bindingSet.setBuffer(binding, buffer, access);
+}
+
+void ProgramState::setSampler(const rhi::SamplerLocation& samplerLocation, const SamplerDesc& desc)
+{
+    if (!samplerLocation)
+        return;
+
+    const auto& samplers = _program->getActiveSamplerInfos();
+    auto it = std::find_if(samplers.begin(), samplers.end(), [samplerLocation](const SamplerBindingInfo& info) {
+        return info.binding == samplerLocation.binding && info.space == samplerLocation.space;
+    });
+    if (it == samplers.end() || it->presetIndex >= 0)
+        return;
+
+    auto* registry = SamplerRegistry::getInstance();
+    // An explicit default can have a different registry ID; keep it out of the override map.
+    if (it->samplerId &&
+        std::bit_cast<uint32_t>(desc) == std::bit_cast<uint32_t>(registry->getSamplerDesc(it->samplerId)))
+    {
+        if (!_samplerOverrides.erase(samplerLocation.binding))
+            return;
+    }
+    else
+    {
+        const SamplerId id = registry->registerSampler(desc);
+        auto& current      = _samplerOverrides[samplerLocation.binding];
+        if (current == id)
+            return;
+        current = id;
+    }
+
+    if (isBatchable())
+        rebuildBatchId();
+}
+
+void ProgramState::setSampler(std::string_view name, const SamplerDesc& desc)
+{
+    setSampler(_program->getSamplerLocation(name), desc);
+}
+
+SamplerId ProgramState::getSamplerOverride(int binding) const
+{
+    auto it = _samplerOverrides.find(binding);
+    return it != _samplerOverrides.end() ? it->second : SamplerId{};
 }
 
 void ProgramState::setParameterAutoBinding(std::string_view uniform, std::string_view autoBinding)

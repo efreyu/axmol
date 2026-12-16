@@ -1,5 +1,12 @@
-// The Axmol Shader Compiler spec, define macros and structs
-// match with axslcc-3.99.0+
+/****************************************************************************
+ Copyright (c) 2026 Simdsoft Limited.
+
+ https://axmol.dev/
+
+ SPDX-License-Identifier: MIT
+ ****************************************************************************/
+// Axmol Shader Compiler Spec: Macro and Struct Definitions (Inspired by glslcc)
+// match with axslcc-4.0.0+
 
 #pragma once
 
@@ -13,7 +20,7 @@ namespace axslc
 
 #pragma pack(push, 1)
 
-#define SC_CHUNK          sc_makefourcc('A', 'X', 'S', 'C')
+#define SC_CHUNK          sc_makefourcc('A', 'X', 'S', 'A')
 #define SC_CHUNK_STAG     sc_makefourcc('S', 'T', 'A', 'G')
 #define SC_CHUNK_REFL     sc_makefourcc('R', 'E', 'F', 'L')
 #define SC_CHUNK_CODE     sc_makefourcc('C', 'O', 'D', 'E')
@@ -32,10 +39,12 @@ namespace axslc
 
 #define SC_NAME_LEN       32
 
+#define SC_ABI_MAJOR      4
+
 // The axslcc sampler presets
 struct SamplerPreset
 {
-    enum enum_type : uint32_t
+    enum enum_type : uint16_t
     {
         // --- Linear sampling ---
         LinearClamp,   // Linear, clamp to edge
@@ -134,12 +143,15 @@ enum SCType : uint16_t
 };
 
 // sc chunk aka file header
+// Compilers predating the patch field stored num_targets in the third slot and left the fourth
+// zero. A valid header always has num_targets >= 1, so a reader can recognize such an archive by
+// num_targets == 0 and ask for a recompile instead of parsing the target table wrong.
 struct sc_chunk
 {
     uint16_t major;  // SC_VERSION_MAJOR
     uint16_t minor;  // SC_VERSION_MINOR
+    uint16_t patch;  // SC_VERSION_PATCH
     uint16_t num_targets;
-    uint16_t reserved;
 };
 
 struct sc_target_entry
@@ -161,6 +173,7 @@ struct sc_chunk_refl
     uint32_t num_storage_buffers;
     uint16_t flatten_ubo;
     uint16_t debug_info;
+    uint16_t compute_local_size[3];  // compute stage local workgroup size, else 0
 
     // inputs: sc_refl_input[num_inputs]
     // uniform-buffers: sc_refl_uniformbuffer[num_uniform_buffers]
@@ -263,12 +276,21 @@ struct sc_refl_sampler
     uint8_t reserved;
 };
 
+enum SCBufferAccess : uint8_t
+{
+    SC_BUFFER_ACCESS_READ_ONLY  = 0,
+    SC_BUFFER_ACCESS_READ_WRITE = 1,
+};
+
 struct sc_refl_buffer
 {
     char name[32];
-    int32_t binding;
+    int32_t binding;  // unified logical resource slot, also the backend binding
     uint32_t size_bytes;
     uint32_t array_stride;
+    uint16_t descriptor_set;
+    uint8_t access;  // SCBufferAccess
+    uint8_t reserved;
 };
 
 typedef struct sc_refl_uniformbuffer

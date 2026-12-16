@@ -2,27 +2,11 @@
  Copyright (c) 2013 cocos2d-x.org
  Copyright (c) 2017-2018 Xiamen Yaji Software Co., Ltd.
  Copyright (c) 2019-2020 simdsoft, @HALX99
- Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+ Copyright (c) 2019-present Simdsoft Limited.
 
  https://axmol.dev/
 
- Permission is hereby granted, free of charge, to any person obtaining a copy
- of this software and associated documentation files (the "Software"), to deal
- in the Software without restriction, including without limitation the rights
- to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- copies of the Software, and to permit persons to whom the Software is
- furnished to do so, subject to the following conditions:
-
- The above copyright notice and this permission notice shall be included in
- all copies or substantial portions of the Software.
-
- THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- THE SOFTWARE.
+ SPDX-License-Identifier: MIT
  ****************************************************************************/
 
 #include "sceneio/ActionTimeline/CSLoader.h"
@@ -423,12 +407,12 @@ Node* CSLoader::loadNodeWithFile(std::string_view fileName)
 
 Node* CSLoader::loadNodeWithContent(std::string_view content)
 {
-    rapidjson::Document doc;
-    doc.Parse<0>(content.data(), content.length());
-    if (doc.HasParseError())
+    JsonDocument docHolder;
+    if (!docHolder.parse(content))
     {
-        AXLOGE("GetParseError {}", static_cast<int>(doc.GetParseError()));
+        AXLOGE("GetParseError in CSLoader::loadNodeWithContent");
     }
+    const simdjson::dom::element& doc = docHolder.root;
 
     // cocos2dx version mono editor is based on
     _monoCocos2dxVersion = DICTOOL->getStringValue_json(doc, MONO_COCOS2D_VERSION, "");
@@ -449,14 +433,14 @@ Node* CSLoader::loadNodeWithContent(std::string_view content)
     }
 
     // decode node tree
-    const rapidjson::Value& subJson = DICTOOL->getSubDictionary_json(doc, NODE);
-    Node* root                      = loadNode(subJson);
+    const simdjson::dom::element& subJson = DICTOOL->getSubDictionary_json(doc, NODE);
+    Node* root                            = loadNode(subJson);
     root->release();
 
     return root;
 }
 
-Node* CSLoader::loadNode(const rapidjson::Value& json)
+Node* CSLoader::loadNode(const simdjson::dom::element& json)
 {
     Node* node           = nullptr;
     std::string nodeType = DICTOOL->getStringValue_json(json, CLASSNAME);
@@ -464,18 +448,18 @@ Node* CSLoader::loadNode(const rapidjson::Value& json)
     NodeCreateFunc func = _funcs[nodeType];
     if (func != nullptr)
     {
-        const rapidjson::Value& options = DICTOOL->getSubDictionary_json(json, OPTIONS);
-        node                            = func(options);
+        const simdjson::dom::element& options = DICTOOL->getSubDictionary_json(json, OPTIONS);
+        node                                  = func(options);
 
         // component
         if (node)
         {
-            const rapidjson::Value& components = DICTOOL->getSubDictionary_json(options, COMPONENTS);
-            int componentSize                  = DICTOOL->getArrayCount_json(options, COMPONENTS, 0);
+            const simdjson::dom::element& components = DICTOOL->getSubDictionary_json(options, COMPONENTS);
+            int componentSize                        = DICTOOL->getArrayCount_json(options, COMPONENTS, 0);
             for (int i = 0; i < componentSize; ++i)
             {
-                const rapidjson::Value& dic = DICTOOL->getSubDictionary_json(components, COMPONENTS, i);
-                Component* component        = loadComponent(dic);
+                const simdjson::dom::element& dic = DICTOOL->getSubDictionary_json(components, COMPONENTS, i);
+                Component* component              = loadComponent(dic);
                 if (component)
                 {
                     node->addComponent(component);
@@ -489,8 +473,8 @@ Node* CSLoader::loadNode(const rapidjson::Value& json)
         int length = DICTOOL->getArrayCount_json(json, CHILDREN, 0);
         for (int i = 0; i < length; i++)
         {
-            const rapidjson::Value& dic = DICTOOL->getSubDictionary_json(json, CHILDREN, i);
-            Node* child                 = loadNode(dic);
+            const simdjson::dom::element& dic = DICTOOL->getSubDictionary_json(json, CHILDREN, i);
+            Node* child                       = loadNode(dic);
             if (child)
             {
                 PageView* pageView = dynamic_cast<PageView*>(node);
@@ -551,7 +535,7 @@ Node* CSLoader::loadNode(const rapidjson::Value& json)
     return node;
 }
 
-void CSLoader::initNode(Node* node, const rapidjson::Value& json)
+void CSLoader::initNode(Node* node, const simdjson::dom::element& json)
 {
     float width         = DICTOOL->getFloatValue_json(json, WIDTH);
     float height        = DICTOOL->getFloatValue_json(json, HEIGHT);
@@ -609,7 +593,7 @@ void CSLoader::initNode(Node* node, const rapidjson::Value& json)
     node->setUserObject(ActionTimelineData::create(actionTag));
 }
 
-Node* CSLoader::loadSimpleNode(const rapidjson::Value& json)
+Node* CSLoader::loadSimpleNode(const simdjson::dom::element& json)
 {
     Node* node = Node::create();
     // fix memory leak for v3.3
@@ -619,7 +603,7 @@ Node* CSLoader::loadSimpleNode(const rapidjson::Value& json)
     return node;
 }
 
-Node* CSLoader::loadSubGraph(const rapidjson::Value& json)
+Node* CSLoader::loadSubGraph(const simdjson::dom::element& json)
 {
     const char* filePath = DICTOOL->getStringValue_json(json, FILE_PATH);
 
@@ -640,7 +624,7 @@ Node* CSLoader::loadSubGraph(const rapidjson::Value& json)
     return node;
 }
 
-Node* CSLoader::loadSprite(const rapidjson::Value& json)
+Node* CSLoader::loadSprite(const simdjson::dom::element& json)
 {
     const char* filePath = DICTOOL->getStringValue_json(json, FILE_PATH);
     Sprite* sprite       = nullptr;
@@ -687,7 +671,7 @@ Node* CSLoader::loadSprite(const rapidjson::Value& json)
     return sprite;
 }
 
-Node* CSLoader::loadParticle(const rapidjson::Value& json)
+Node* CSLoader::loadParticle(const simdjson::dom::element& json)
 {
     const char* filePath = DICTOOL->getStringValue_json(json, PLIST_FILE);
     int num              = DICTOOL->getIntValue_json(json, PARTICLE_NUM);
@@ -702,7 +686,7 @@ Node* CSLoader::loadParticle(const rapidjson::Value& json)
     return particle;
 }
 
-Node* CSLoader::loadTMXTiledMap(const rapidjson::Value& json)
+Node* CSLoader::loadTMXTiledMap(const simdjson::dom::element& json)
 {
     const char* tmxFile      = DICTOOL->getStringValue_json(json, TMX_FILE);
     const char* tmxString    = DICTOOL->getStringValue_json(json, TMX_STRING);
@@ -722,7 +706,7 @@ Node* CSLoader::loadTMXTiledMap(const rapidjson::Value& json)
     return tmx;
 }
 
-Node* CSLoader::loadWidget(const rapidjson::Value& json)
+Node* CSLoader::loadWidget(const simdjson::dom::element& json)
 {
     const char* str = DICTOOL->getStringValue_json(json, CLASSNAME);
     if (str == nullptr)
@@ -769,14 +753,13 @@ Node* CSLoader::loadWidget(const rapidjson::Value& json)
 
             // 2nd., custom widget parse with custom reader
             const char* customProperty = DICTOOL->getStringValue_json(json, "customProperty");
-            rapidjson::Document customJsonDict;
-            customJsonDict.Parse<0>(customProperty);
-            if (customJsonDict.HasParseError())
+            JsonDocument customJsonDict;
+            if (customProperty && customProperty[0] != '\0' && !customJsonDict.parse(customProperty))
             {
-                AXLOGE("GetParseError {}", static_cast<int>(customJsonDict.GetParseError()));
+                AXLOGE("GetParseError for customProperty");
             }
 
-            widgetPropertiesReader.setPropsForAllCustomWidgetFromJsonDictionary(classname, widget, customJsonDict);
+            widgetPropertiesReader.setPropsForAllCustomWidgetFromJsonDictionary(classname, widget, customJsonDict.root);
         }
         else
         {
@@ -806,7 +789,7 @@ Node* CSLoader::loadWidget(const rapidjson::Value& json)
     return widget;
 }
 
-Component* CSLoader::loadComponent(const rapidjson::Value& json)
+Component* CSLoader::loadComponent(const simdjson::dom::element& json)
 {
     Component* component = nullptr;
 
@@ -822,7 +805,7 @@ Component* CSLoader::loadComponent(const rapidjson::Value& json)
     return component;
 }
 
-Component* CSLoader::loadComAudio(const rapidjson::Value& json)
+Component* CSLoader::loadComAudio(const simdjson::dom::element& json)
 {
     ComAudio* audio = ComAudio::create();
 

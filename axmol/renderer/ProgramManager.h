@@ -1,26 +1,10 @@
 /****************************************************************************
  Copyright (c) 2018-2019 Xiamen Yaji Software Co., Ltd.
- Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+ Copyright (c) 2019-present Simdsoft Limited.
 
  https://axmol.dev/
 
- Permission is hereby granted, free of charge, to any person obtaining a copy
- of this software and associated documentation files (the "Software"), to deal
- in the Software without restriction, including without limitation the rights
- to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- copies of the Software, and to permit persons to whom the Software is
- furnished to do so, subject to the following conditions:
-
- The above copyright notice and this permission notice shall be included in
- all copies or substantial portions of the Software.
-
- THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- THE SOFTWARE.
+ SPDX-License-Identifier: MIT
  ****************************************************************************/
 
 #pragma once
@@ -87,17 +71,24 @@ public:
      */
     Program* loadProgram(uint64_t progId);
 
+    enum class LoadPolicy
+    {
+        Required,
+        Optional
+    };
+
     /**
      * @brief Load a program with vsName, fsName as CUSTOM immediately without register
      * @param vsName the vertex shader name: custom/xxx_vs
      * @param fsName the fragment shader name: custom/xxx_vs
      * @param vlk the builtin vertex layout type used for loading program
-     * @return Program* (nullable)
-     * @remark the returend program type always ProgramType::CUSTOM_PROGRAM
+     * @return A borrowed cached program on success. Failures are not cached.
      */
     Program* loadProgram(std::string_view vsName,
                          std::string_view fsName,
                          VertexLayoutKind vlk = VertexLayoutKind::Invalid);
+    /// Optional logs load/link failures and returns nullptr without asserting. Same cache and ownership.
+    Program* loadProgram(std::string_view vsName, std::string_view fsName, VertexLayoutKind vlk, LoadPolicy policy);
 
     /**
      * Unload a program object from cache.
@@ -140,7 +131,8 @@ protected:
                          std::string_view fsName,
                          uint32_t progType,
                          uint64_t progId,
-                         VertexLayoutKind vlk);
+                         VertexLayoutKind vlk,
+                         LoadPolicy policy = LoadPolicy::Required);
 
     uint64_t computeProgramId(std::string_view vsName, std::string_view fsName);
 

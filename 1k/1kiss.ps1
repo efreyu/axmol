@@ -1,26 +1,9 @@
-# Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md)
+# Copyright (c) 2019-present Simdsoft Limited.
 #
 #   https://axmol.dev/
 #
-# The MIT License (MIT)
 #
-# Permission is hereby granted, free of charge, to any person obtaining a copy
-# of this software and associated documentation files (the "Software"), to deal
-# in the Software without restriction, including without limitation the rights
-# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-# copies of the Software, and to permit persons to whom the Software is
-# furnished to do so, subject to the following conditions:
-#
-# The above copyright notice and this permission notice shall be included in all
-# copies or substantial portions of the Software.
-#
-# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-# SOFTWARE.
+# SPDX-License-Identifier: MIT
 #
 #
 # The 1k/1kiss.ps1, the core script of project 1kiss(1k)
@@ -228,7 +211,7 @@ $manifest = @{
     python       = '3.8.0+';
     jdk          = '17.0.10+'; # jdk17+ works for android cmdlinetools 7.0+
     emsdk        = '3.1.53+';
-    cmdlinetools = '12.0'; # android cmdline-tools
+    cmdlinetools = '22.0'; # android cmdline-tools (includes Android CLI)
     buildtools   = '34.0.0'; # android build-tools
     target_sdk   = '35'      # android platforms
 }
@@ -250,6 +233,7 @@ $cmdlinetools_revs = @{
     '12.0' = '11076708'
     '19.0' = '13114758'
     '20.0' = '14742923'
+    '22.0' = '15859902' # since 22.0 macos-x86_64 and macos-arm64 are separated
 }
 
 $ndk_r23d_rev = '12186248'
@@ -378,6 +362,7 @@ $Global:is_win_family = $Global:is_winrt -or $Global:is_win32
 $Global:is_darwin_embed_family = $Global:is_ios -or $Global:is_tvos -or $Global:is_watchos
 $Global:is_darwin_family = $Global:is_mac -or $Global:is_darwin_embed_family
 $Global:is_gh_act = "$env:GITHUB_ACTIONS" -eq 'true'
+$Global:xcode_ver = $null
 
 $Script:cmake_ver = ''
 
@@ -1381,32 +1366,80 @@ function setup_android_sdk() {
     }
 
     $ndk_root = &$find_ndk_in $selected_sdk_root
+    $need_ndk = !$1k.isdir("$ndk_root")
 
     $sdk_comps = @()
+    if (!$ndkOnly) {
+        $sdk_api_level = $manifest['target_sdk']
+        $parts = $sdk_api_level.Split('.')
+        $major = [int]$parts[0]
+        if (($major -ge 37) -and ($parts.Count -lt 2)) {
+            $sdk_api_level = "$major.0"
+        }
 
-    ### cmdline-tools ###
-    $cmdlinetools_ver = trim_ver $manifest['cmdlinetools']
-    $cmdlinetools_rev = $cmdlinetools_revs[$cmdlinetools_ver]
-
-    $sdkmanager_prog, $sdkmanager_ver = $null, $null
-    $cmdlinetools_prefix = Join-Path $sdk_root "cmdline-tools"
-    $cmdlinetools_bin = Join-Path $cmdlinetools_prefix "$cmdlinetools_ver/bin"
-    $sdkmanager_prog, $sdkmanager_ver = (find_prog -name 'cmdlinetools' -cmd 'sdkmanager' -path $cmdlinetools_bin -params "--version", "--sdk_root=$sdk_root")
-    if (!$sdkmanager_prog) {
-        if (!$sdkmanager_prog) {
-            $1k.println("Installing cmdlinetools version: $sdkmanager_ver ...")
-            $cmdlinetools_url = devtool_url 'cmdlinetools' $cmdlinetools_rev
-            $cmdlinetools_pkg_name = Split-Path $cmdlinetools_url -Leaf
-            fetch_pkg $cmdlinetools_url -o $cmdlinetools_pkg_name -exrep "cmdline-tools=$cmdlinetools_ver" -prefix $cmdlinetools_prefix
-            $sdkmanager_prog, $_ = (find_prog -name 'cmdlinetools' -cmd 'sdkmanager' -path $cmdlinetools_bin -params "--version", "--sdk_root=$sdk_root" -silent $True)
-            if (!$sdkmanager_prog) {
-                throw "Install cmdlinetools version: $sdkmanager_ver fail"
+        $sdk_comps_list = 'platform-tools', "platforms/android-$sdk_api_level", "build-tools/$($manifest['buildtools'])"
+        foreach ($comp in $sdk_comps_list) {
+            if (!$1k.isfile("$sdk_root/$comp/source.properties") -or $updateAdt) {
+                $sdk_comps += $comp
             }
         }
     }
 
+    ### cmdline-tools (only needed when installing packages) ###
+    $android_cli = $null
+    $sdkmanager_prog = $null
+    if ($sdk_comps -or ($need_ndk -and $ndk_ver -ne 'r23d')) {
+        $cmdlinetools_ver = trim_ver $manifest['cmdlinetools']
+        $cmdlinetools_prefix = Join-Path $sdk_root 'cmdline-tools'
+        $cmdlinetools_bin = Join-Path $cmdlinetools_prefix "$cmdlinetools_ver/bin"
+        $android_args = '--no-metrics', "--sdk=$sdk_root", 'sdk'
+        $legacy_args = "--sdk_root=$sdk_root"
+
+        $find_android_cli = {
+            $android_names = if ($IsWin) { 'android.exe', 'android.bat', 'android.cmd' } else { 'android' }
+            $candidates = @(
+                foreach ($bin in $cmdlinetools_bin, (Join-Path $cmdlinetools_prefix 'latest/bin')) {
+                    foreach ($name in $android_names) { Join-Path $bin $name }
+                }
+                Get-Command android -CommandType Application -All -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+            )
+            foreach ($candidate in ($candidates | Select-Object -Unique)) {
+                if (!$1k.isfile($candidate)) { continue }
+                # An old SDK may have an unrelated executable also called android.
+                $help_text = & $candidate @android_args install --help 2>$null
+                if ($LASTEXITCODE -eq 0 -and ($help_text -match '^Usage: android sdk install\b')) {
+                    return $candidate
+                }
+            }
+        }
+
+        $android_cli = &$find_android_cli
+        if (!$android_cli) {
+            $sdkmanager_prog, $_ = find_prog -name 'cmdlinetools' -cmd 'sdkmanager' -path $cmdlinetools_bin -params '--version', $legacy_args -silent $true
+            if (!$sdkmanager_prog) {
+                $1k.println("Installing cmdlinetools version: $cmdlinetools_ver ...")
+                $cmdlinetools_url = devtool_url 'cmdlinetools' $cmdlinetools_revs[$cmdlinetools_ver]
+                $cmdlinetools_pkg_name = Split-Path $cmdlinetools_url -Leaf
+                fetch_pkg $cmdlinetools_url -o $cmdlinetools_pkg_name -exrep "cmdline-tools=$cmdlinetools_ver" -prefix $cmdlinetools_prefix
+                $android_cli = &$find_android_cli
+                if (!$android_cli) {
+                    $sdkmanager_prog, $_ = find_prog -name 'cmdlinetools' -cmd 'sdkmanager' -path $cmdlinetools_bin -params '--version', $legacy_args -silent $true
+                    if (!$sdkmanager_prog) {
+                        throw "Install cmdlinetools version: $cmdlinetools_ver fail"
+                    }
+                }
+            }
+        }
+        if ($android_cli) {
+            $1k.println("Using Android CLI: $android_cli")
+        }
+        else {
+            $1k.println("Using legacy sdkmanager: $sdkmanager_prog")
+        }
+    }
+
     ### NDK ###
-    if (!$1k.isdir("$ndk_root")) {
+    if ($need_ndk) {
         $ndk_prefix = Join-Path $sdk_root 'ndk'
 
         if ($ndk_ver -eq 'r23d') {
@@ -1432,55 +1465,42 @@ function setup_android_sdk() {
             if (!$1k.isdir($ndk_root)) { throw "Install android-ndk-r23d fail, please try again" }
         }
         else {
-            $1k.println("Not found suitable android ndk, installing ndk-$ndk_ver by sdkmanager ...")
+            $1k.println("Not found suitable android ndk, looking up ndk-$ndk_ver ...")
+            $ndk_list = if ($android_cli) {
+                & $android_cli @android_args list --all --all-versions 'ndk/*'
+            }
+            else {
+                & $sdkmanager_prog $legacy_args --list
+            }
+            if ($LASTEXITCODE -ne 0) { throw "Failed to list Android SDK packages (exit $LASTEXITCODE)" }
 
-            $matchInfos = (exec_prog -prog $sdkmanager_prog -params "--sdk_root=$sdk_root", '--list' | Select-String 'ndk;')
-            if ($null -ne $matchInfos -and $matchInfos.Count -gt 0) {
-                $ndks = @{}
-                foreach ($matchInfo in $matchInfos) {
-                    $fullVer = $matchInfo.Line.Trim().Split(' ')[0] # "ndk;23.2.8568313"
-                    $verNums = $fullVer.Split(';')[1].Split('.')
-                    $ndkVer = 'r'
-                    $ndkVer += $verNums[0]
-
-                    $ndk_minor = [int]$verNums[1]
-                    if ($ndk_minor -gt 0) {
-                        $ndkVer += [char]($ndk_minor_base + $ndk_minor)
-                    }
-                    if (!$ndks.Contains($ndkVer)) {
-                        $ndks.Add($ndkVer, $fullVer)
-                    }
+            # Android CLI lists ndk/<version>; sdkmanager lists ndk;<version>.
+            # Require the version column to match the package ID to skip preview versions.
+            $ndk_revisions = foreach ($line in $ndk_list) {
+                if ($line -match '^\s*ndk[/;](?<revision>\d+\.\d+\.\d+)(?:\s*\|\s*|\s+)\k<revision>(?=\s*(?:\||$)|\s{2,})') {
+                    $revision = [version]$Matches.revision
+                    $ndk_tag = "r$($revision.Major)"
+                    if ($revision.Minor -gt 0) { $ndk_tag += [char]($ndk_minor_base + $revision.Minor) }
+                    if ($ndk_tag -eq $ndk_ver) { $revision }
                 }
-
-                $ndkFullVer = $ndks[$ndk_ver]
-                $full_ver = $ndkFullVer.Split(';')[1]
-                $ndk_root = Join-Path $ndk_prefix $full_ver
-                $sdk_comps += $ndkFullVer
             }
-        }
-    }
-
-    if (!$ndkOnly) {
-        $sdk_api_level = $manifest['target_sdk']
-        $parts = $sdk_api_level.Split('.')
-        $major = [int]$parts[0]
-        if (($major -ge 37) -and ($parts.Count -lt 2)) {
-            $sdk_api_level = "$major.0"
-        }
-
-        $sdk_comps_list = 'platform-tools', "platforms/android-$sdk_api_level", "build-tools/$($manifest['buildtools'])"
-        foreach ($comp in $sdk_comps_list) {
-            if (!$1k.isfile("$sdk_root/$comp/source.properties") -or $updateAdt) {
-                $sdk_comps += $comp.Replace('/', ';')
-            }
+            $full_ver = $ndk_revisions | Sort-Object -Descending | Select-Object -First 1
+            if (!$full_ver) { throw "Android SDK package for NDK $ndk_ver was not found" }
+            $ndk_root = Join-Path $ndk_prefix "$full_ver"
+            $sdk_comps = @("ndk/$full_ver") + $sdk_comps
         }
     }
 
     if ($sdk_comps) {
-        $sdk_cmdline_args = '--verbose', "--sdk_root=$sdk_root"
-        $sdk_cmdline_args += $sdk_comps
-        ((1..10 | ForEach-Object { "yes"; Start-Sleep -Milliseconds 100 }) | . $sdkmanager_prog --licenses --sdk_root=$sdk_root) | Out-Host
-        exec_prog -prog $sdkmanager_prog -params $sdk_cmdline_args | Out-Host
+        if ($android_cli) {
+            & $android_cli @android_args install --no-downgrade @sdk_comps | Out-Host
+        }
+        else {
+            $legacy_comps = @($sdk_comps -replace '/', ';')
+            (1..10 | ForEach-Object { "yes"; Start-Sleep -Milliseconds 100 }) | & $sdkmanager_prog --licenses $legacy_args | Out-Host
+            & $sdkmanager_prog --verbose $legacy_args @legacy_comps | Out-Host
+        }
+        if ($LASTEXITCODE -ne 0) { throw "Failed to install Android SDK packages (exit $LASTEXITCODE)" }
     }
 
     return $sdk_root, $ndk_root
@@ -1519,6 +1539,10 @@ function setup_emsdk() {
     else {
         $1k.println("Using emcc: $emcc_prog, version: $emcc_ver")
     }
+
+    # Emscripten 6.0.1 accepts the standard -m64 spelling for wasm64.
+    # Keep the legacy spelling for older emsdk releases supported by Axmol.
+    $Global:EMSCRIPTEN_VERSION = $emcc_ver
 }
 
 function setup_msvc() {
@@ -1576,6 +1600,7 @@ function setup_xcode() {
     if (!$xcode_prog) {
         throw "The command 'xcodebuild' not work, if you confirm Xcode was installed on this computer, please execute 'sudo xcode-select -switch /Applications/Xcode.app' and try again"
     }
+    return $xcode_ver
 }
 
 # google gn build system, current windows only for build angleproject/dawn on windows
@@ -1767,10 +1792,12 @@ function preprocess_osx() {
         $arch = 'x86_64'
     }
 
-    $outputOptions += "-DCMAKE_OSX_ARCHITECTURES=$arch"
     if ($Global:target_minsdk) {
         $outputOptions += "-DCMAKE_OSX_DEPLOYMENT_TARGET=$Global:target_minsdk"
     }
+
+    $outputOptions += "-DCMAKE_OSX_ARCHITECTURES=$arch"
+    
     return , $outputOptions
 }
 
@@ -1883,7 +1910,7 @@ if ($Global:is_win32) {
 }
 elseif ($Global:is_android) {
     $ninja_prog = setup_ninja
-    setup_jdk # setup android sdk cmdlinetools require jdk
+    setup_jdk # required by Gradle and legacy sdkmanager
     $sdk_root, $ndk_root = setup_android_sdk
     $env:ANDROID_HOME = $sdk_root
     $env:ANDROID_NDK = $ndk_root
@@ -1910,6 +1937,16 @@ elseif ($Global:is_android) {
 elseif ($Global:is_wasm) {
     $ninja_prog = setup_ninja
     . setup_emsdk
+}
+elseif ($Global:is_darwin_family) {
+    $Global:xcode_ver = setup_xcode
+    if (([VersionEx]$xcode_ver -ge [VersionEx]'27.0') -and ([VersionEx]$Global:target_minsdk -lt [VersionEx]'12.0')) {
+        if ($Global:is_mac) {
+            $old_min_sdk = $Global:target_minsdk
+            $Global:target_minsdk = '12.0'
+            $1k.println("Xcode $xcode_ver is >= 27.0, forcing target_minsdk from $old_min_sdk to $Global:target_minsdk")
+        }
+    }
 }
 
 $is_host_target = $Global:is_win32 -or $Global:is_linux -or $Global:is_mac
@@ -2000,8 +2037,14 @@ if (!$setupOnly) {
         if (!$is_win_family) {
             $cm_cflags = '-fPIC'
             if ($TARGET_OS -eq 'wasm64') {
-                $cm_cflags += ' -sMEMORY64'
-                $CONFIG_ALL_OPTIONS += '-DEMSCRIPTEN_SYSTEM_PROCESSOR=x86_64', '-DCMAKE_CXX_FLAGS=-sMEMORY64'
+                if (version_ge $Global:EMSCRIPTEN_VERSION '6.0.1') {
+                    $wasm64_flag = '-m64'
+                }
+                else {
+                    $wasm64_flag = '-sMEMORY64'
+                }
+                $cm_cflags += " $wasm64_flag"
+                $CONFIG_ALL_OPTIONS += '-DEMSCRIPTEN_SYSTEM_PROCESSOR=x86_64', "-DCMAKE_CXX_FLAGS=$wasm64_flag"
             }
 
             $CONFIG_ALL_OPTIONS += "-DCMAKE_C_FLAGS=$cm_cflags"
@@ -2085,10 +2128,6 @@ if (!$setupOnly) {
 
                 if ($using_ninja -and $Global:is_android) {
                     $CONFIG_ALL_OPTIONS += "-DCMAKE_MAKE_PROGRAM=$ninja_prog"
-                }
-
-                if ($cmake_generator -eq 'Xcode') {
-                    setup_xcode
                 }
             }
 

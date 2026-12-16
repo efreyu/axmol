@@ -1,30 +1,15 @@
 /****************************************************************************
  Copyright (c) 2018-2019 Xiamen Yaji Software Co., Ltd.
- Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+ Copyright (c) 2019-present Simdsoft Limited.
 
  https://axmol.dev/
 
- Permission is hereby granted, free of charge, to any person obtaining a copy
- of this software and associated documentation files (the "Software"), to deal
- in the Software without restriction, including without limitation the rights
- to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- copies of the Software, and to permit persons to whom the Software is
- furnished to do so, subject to the following conditions:
-
- The above copyright notice and this permission notice shall be included in
- all copies or substantial portions of the Software.
-
- THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- THE SOFTWARE.
+ SPDX-License-Identifier: MIT
  ****************************************************************************/
 
 #include "axmol/renderer/ProgramManager.h"
 #include "axmol/rhi/GraphicsCore.h"
+#include "axmol/rhi/SamplerRegistry.h"
 #include "axmol/rhi/ShaderModule.h"
 #include "axmol/renderer/VertexLayoutManager.h"
 #include "axmol/renderer/Shaders.h"
@@ -107,6 +92,8 @@ void ProgramManager::init()
     fileUtils->addSearchPath("axslc"sv);
 #endif
 
+    rhi::SamplerRegistry::getInstance()->registerSampler(kSpriteSamplerName, rhi::SamplerDesc{});
+
     registerProgram(ProgramType::POSITION_TEXTURE_COLOR, positionTextureColor_vs, positionTextureColor_fs,
                     VertexLayoutKind::Sprite);
     registerProgram(ProgramType::DUAL_SAMPLER, positionTextureColor_vs, dualSampler_fs, VertexLayoutKind::Sprite);
@@ -114,6 +101,14 @@ void ProgramManager::init()
                     VertexLayoutKind::Sprite);
     registerProgram(ProgramType::LABEL_NORMAL, positionTextureColor_vs, label_normal_fs, VertexLayoutKind::Sprite);
     registerProgram(ProgramType::LABLE_OUTLINE, positionTextureColor_vs, label_outline_fs, VertexLayoutKind::Sprite);
+    registerProgram(ProgramType::LABEL_NORMAL_ALIAS, positionTextureColor_vs, label_normal_fs_1,
+                    VertexLayoutKind::Sprite);
+    registerProgram(ProgramType::LABLE_OUTLINE_ALIAS, positionTextureColor_vs, label_outline_fs_1,
+                    VertexLayoutKind::Sprite);
+    registerProgram(ProgramType::POSITION_TEXTURE_COLOR_ALIAS, positionTextureColor_vs, positionTextureColor_fs_1,
+                    VertexLayoutKind::Sprite);
+    registerProgram(ProgramType::DUAL_SAMPLER_ALIAS, positionTextureColor_vs, dualSampler_fs_1,
+                    VertexLayoutKind::Sprite);
     registerProgram(ProgramType::LABEL_DISTANCE_OUTLINE, positionTextureColor_vs, label_distanceOutline_fs,
                     VertexLayoutKind::Sprite);
     registerProgram(ProgramType::LABLE_DISTANCE_GLOW, positionTextureColor_vs, label_distanceGlow_fs,
@@ -204,14 +199,23 @@ Program* ProgramManager::loadProgram(uint64_t progId)
 
 Program* ProgramManager::loadProgram(std::string_view vsName, std::string_view fsName, VertexLayoutKind vlk)
 {
-    return loadProgram(vsName, fsName, ProgramType::CUSTOM_PROGRAM, computeProgramId(vsName, fsName), vlk);
+    return loadProgram(vsName, fsName, vlk, LoadPolicy::Required);
+}
+
+Program* ProgramManager::loadProgram(std::string_view vsName,
+                                     std::string_view fsName,
+                                     VertexLayoutKind vlk,
+                                     LoadPolicy policy)
+{
+    return loadProgram(vsName, fsName, ProgramType::CUSTOM_PROGRAM, computeProgramId(vsName, fsName), vlk, policy);
 }
 
 Program* ProgramManager::loadProgram(std::string_view vsName,
                                      std::string_view fsName,
                                      uint32_t progType,
                                      uint64_t progId,
-                                     VertexLayoutKind vlk)
+                                     VertexLayoutKind vlk,
+                                     LoadPolicy policy)
 {
     assert(!vsName.empty() && !fsName.empty());
 
@@ -225,13 +229,19 @@ Program* ProgramManager::loadProgram(std::string_view vsName,
     if (vertFile.empty() || fragFile.empty())
     {
         AXLOGE("Load program: {} {}, {} fail, vert or frag file not found", progId, vsName, fsName);
-        AXASSERT(false, "Load program fail, vert or frag file not found");
+        AXASSERT(policy == LoadPolicy::Optional, "Load program fail, vert or frag file not found");
         return nullptr;
     }
 
     auto vertSource = fileUtils->getDataFromFile(vertFile);
     auto fragSource = fileUtils->getDataFromFile(fragFile);
-    auto program    = axdrv->createProgram(std::move(vertSource), std::move(fragSource));
+    if (vertSource.isNull() || fragSource.isNull())
+    {
+        AXLOGE("Load program: {} {}, {} fail, empty shader archive", progId, vsName, fsName);
+        AXASSERT(policy == LoadPolicy::Optional, "Load program fail, empty shader archive");
+        return nullptr;
+    }
+    auto program = axdrv->createProgram(std::move(vertSource), std::move(fragSource));
 
     if (program && program->isValid())
     {
@@ -248,7 +258,8 @@ Program* ProgramManager::loadProgram(std::string_view vsName,
     else
     {
         AXLOGE("Load program: {} {}, {} fail", progId, vsName, fsName);
-        AXASSERT(false, "Load program fail");
+        AX_SAFE_RELEASE_NULL(program);
+        AXASSERT(policy == LoadPolicy::Optional, "Load program fail");
     }
     return program;
 }

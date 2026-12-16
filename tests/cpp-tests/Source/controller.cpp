@@ -1,26 +1,10 @@
 /****************************************************************************
  Copyright (c) 2017-2018 Xiamen Yaji Software Co., Ltd.
- Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+ Copyright (c) 2019-present Simdsoft Limited.
 
  https://axmol.dev/
 
- Permission is hereby granted, free of charge, to any person obtaining a copy
- of this software and associated documentation files (the "Software"), to deal
- in the Software without restriction, including without limitation the rights
- to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- copies of the Software, and to permit persons to whom the Software is
- furnished to do so, subject to the following conditions:
-
- The above copyright notice and this permission notice shall be included in
- all copies or substantial portions of the Software.
-
- THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- THE SOFTWARE.
+ SPDX-License-Identifier: MIT
  ****************************************************************************/
 
 #include "controller.h"
@@ -36,9 +20,6 @@ using namespace ax;
 
 #define LOG_INDENTATION "  "
 #define LOG_TAG         "[TestController]"
-
-static void initCrashCatch();
-static void disableCrashCatch();
 
 class RootTests : public TestList
 {
@@ -127,6 +108,7 @@ public:
         addTest("Scheduler", []() { return new SchedulerTests(); });
         addTest("Shader - Basic", []() { return new ShaderTests(); });
         addTest("Shader - Sprite", []() { return new Shader2Tests(); });
+        addTest("Shader - Compute", []() { return new ComputeShaderTests(); });
         addTest("TextureCache", []() { return new TextureCacheTests(); });
         addTest("TexturePacker Encryption", []() { return new TextureAtlasEncryptionTests(); });
         addTest("Touches", []() { return new TouchesTests(); });
@@ -395,18 +377,6 @@ bool TestController::checkTest(TestCase* testCase)
     return true;
 }
 
-void TestController::handleCrash()
-{
-    disableCrashCatch();
-
-    AXLOGE("{}Catch an crash event", LOG_TAG);
-
-    if (!_stopAutoTest)
-    {
-        stopAutoTest();
-    }
-}
-
 void TestController::onEnterBackground()
 {
     _isRunInBackground = true;
@@ -424,8 +394,6 @@ TestController* TestController::getInstance()
     if (s_testController == nullptr)
     {
         s_testController = new TestController;
-
-        initCrashCatch();
     }
 
     return s_testController;
@@ -442,79 +410,13 @@ void TestController::destroyInstance()
         delete s_testController;
         s_testController = nullptr;
     }
-
-    disableCrashCatch();
 }
 
-bool TestController::blockTouchBegan(PointerEvent* /*event*/)
+bool TestController::blockTouchBegan(PointerEvent* event)
 {
-    return !_stopAutoTest;
+    if (_stopAutoTest)
+        return false;
+
+    event->stopPropagation();
+    return true;
 }
-
-//==================================================================================================
-#if AX_TARGET_PLATFORM == AX_PLATFORM_WIN32
-#    include <windows.h>
-
-static long __stdcall windowExceptionFilter(_EXCEPTION_POINTERS* excp)
-{
-    if (s_testController)
-    {
-        s_testController->handleCrash();
-    }
-
-    return EXCEPTION_EXECUTE_HANDLER;
-}
-
-static void initCrashCatch()
-{
-    SetUnhandledExceptionFilter(windowExceptionFilter);
-}
-static void disableCrashCatch()
-{
-    SetUnhandledExceptionFilter(UnhandledExceptionFilter);
-}
-
-#elif AX_TARGET_PLATFORM == AX_PLATFORM_MAC || AX_TARGET_PLATFORM == AX_PLATFORM_IOS || \
-    AX_TARGET_PLATFORM == AX_PLATFORM_ANDROID
-
-#    if AX_TARGET_PLATFORM == AX_PLATFORM_ANDROID
-static int s_fatal_signals[] = {
-    SIGILL, SIGABRT, SIGBUS, SIGFPE, SIGSEGV, SIGSTKFLT, SIGPIPE,
-};
-#    else
-static int s_fatal_signals[] = {
-    SIGABRT, SIGBUS, SIGFPE, SIGILL, SIGSEGV, SIGTRAP, SIGTERM, SIGKILL,
-};
-#    endif
-
-static void signalHandler(int sig)
-{
-    if (s_testController)
-    {
-        s_testController->handleCrash();
-    }
-}
-
-static void initCrashCatch()
-{
-    for (auto&& sig : s_fatal_signals)
-    {
-        signal(sig, signalHandler);
-    }
-}
-
-static void disableCrashCatch()
-{
-    for (auto&& sig : s_fatal_signals)
-    {
-        signal(sig, SIG_DFL);
-    }
-}
-
-#else
-
-static void initCrashCatch() {}
-
-static void disableCrashCatch() {}
-
-#endif

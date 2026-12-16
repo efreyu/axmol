@@ -1,26 +1,10 @@
 /****************************************************************************
  Copyright (c) 2017-2018 Xiamen Yaji Software Co., Ltd.
- Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+ Copyright (c) 2019-present Simdsoft Limited.
 
  https://axmol.dev/
 
- Permission is hereby granted, free of charge, to any person obtaining a copy
- of this software and associated documentation files (the "Software"), to deal
- in the Software without restriction, including without limitation the rights
- to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- copies of the Software, and to permit persons to whom the Software is
- furnished to do so, subject to the following conditions:
-
- The above copyright notice and this permission notice shall be included in
- all copies or substantial portions of the Software.
-
- THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- THE SOFTWARE.
+ SPDX-License-Identifier: MIT
  ****************************************************************************/
 
 //
@@ -588,9 +572,12 @@ void RawStencilBufferTest::initCommands()
         cmdIndex++;
         cmd.init(_globalZOrder, blend);
         cmd.setBeforeCallback(AX_CALLBACK_0(RawStencilBufferTest::onBeforeDrawClip, this, i));
-        Vec2 vertices[]          = {Vec2::zero, Vec2(stencilPoint.x, 0.0f), stencilPoint, Vec2(0.0f, stencilPoint.y)};
+        const Vec3 vertices[]    = {Vec3::zero,
+                                    {stencilPoint.x, 0.0f, 0.0f},
+                                    {stencilPoint.x, stencilPoint.y, 0.0f},
+                                    {0.0f, stencilPoint.y, 0.0f}};
         unsigned short indices[] = {0, 2, 1, 0, 3, 2};
-        cmd.createVertexBuffer(sizeof(Vec2), 4, rhi::BufferUsage::STATIC);
+        cmd.createVertexBuffer(sizeof(vertices[0]), 4, rhi::BufferUsage::STATIC);
         cmd.updateVertexBuffer(vertices, sizeof(vertices));
         cmd.createIndexBuffer(rhi::IndexFormat::U_SHORT, 6, rhi::BufferUsage::STATIC);
         cmd.updateIndexBuffer(indices, sizeof(indices));
@@ -600,8 +587,9 @@ void RawStencilBufferTest::initCommands()
         cmdIndex++;
         cmd2.init(_globalZOrder, blend);
         cmd2.setBeforeCallback(AX_CALLBACK_0(RawStencilBufferTest::onBeforeDrawSprite, this, i));
-        Vec2 vertices2[] = {Vec2::zero, Vec2(winPoint.x, 0.0f), winPoint, Vec2(0.0f, winPoint.y)};
-        cmd2.createVertexBuffer(sizeof(Vec2), 4, rhi::BufferUsage::STATIC);
+        const Vec3 vertices2[] = {
+            Vec3::zero, {winPoint.x, 0.0f, 0.0f}, {winPoint.x, winPoint.y, 0.0f}, {0.0f, winPoint.y, 0.0f}};
+        cmd2.createVertexBuffer(sizeof(vertices2[0]), 4, rhi::BufferUsage::STATIC);
         cmd2.updateVertexBuffer(vertices2, sizeof(vertices2));
         cmd2.createIndexBuffer(rhi::IndexFormat::U_SHORT, 6, rhi::BufferUsage::STATIC);
         cmd2.updateIndexBuffer(indices, sizeof(indices));

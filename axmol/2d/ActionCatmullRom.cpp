@@ -4,25 +4,9 @@
  * Copyright (c) 2012 cocos2d-x.org
  * Copyright (c) 2013-2016 Chukong Technologies Inc.
  * Copyright (c) 2017-2018 Xiamen Yaji Software Co., Ltd.
- * Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+ * Copyright (c) 2019-present Simdsoft Limited.
  *
- * Permission is hereby granted, free of charge, to any person obtaining a copy
- * of this software and associated documentation files (the "Software"), to deal
- * in the Software without restriction, including without limitation the rights
- * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
- * copies of the Software, and to permit persons to whom the Software is
- * furnished to do so, subject to the following conditions:
- *
- * The above copyright notice and this permission notice shall be included in
- * all copies or substantial portions of the Software.
- *
- * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
- * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
- * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
- * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
- * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
- * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
- * THE SOFTWARE.
+ * SPDX-License-Identifier: MIT
  *
  *
  * Original code by Radu Gruian:
@@ -37,8 +21,6 @@
 #include "axmol/scene/Node.h"
 
 #include <iterator>
-
-using namespace std;
 
 namespace ax
 {
@@ -69,7 +51,7 @@ bool PointArray::initWithCapacity(ssize_t capacity)
 
 PointArray* PointArray::clone() const
 {
-    vector<Vec2> newArray = _controlPoints;
+    std::vector<Vec2> newArray = _controlPoints;
 
     PointArray* points = new PointArray();
     points->initWithCapacity(10);
@@ -91,7 +73,7 @@ const std::vector<Vec2>& PointArray::getControlPoints() const
     return _controlPoints;
 }
 
-void PointArray::setControlPoints(vector<Vec2> controlPoints)
+void PointArray::setControlPoints(std::vector<Vec2> controlPoints)
 {
     _controlPoints = std::move(controlPoints);
 }
@@ -119,7 +101,7 @@ void PointArray::replaceControlPoint(const Vec2& controlPoint, ssize_t index)
 
 void PointArray::removeControlPointAtIndex(ssize_t index)
 {
-    vector<Vec2>::iterator iter = std::next(_controlPoints.begin(), index);
+    std::vector<Vec2>::iterator iter = std::next(_controlPoints.begin(), index);
     _controlPoints.erase(iter);
 }
 
@@ -135,7 +117,7 @@ ssize_t PointArray::count() const
 
 PointArray* PointArray::reverse() const
 {
-    vector<Vec2> newArray;
+    std::vector<Vec2> newArray;
     newArray.reserve(_controlPoints.size());
     for (auto iter = _controlPoints.rbegin(), iterRend = _controlPoints.rend(); iter != iterRend; ++iter)
     {

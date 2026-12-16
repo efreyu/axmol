@@ -5,46 +5,56 @@ Copyright (c) 2010-2012 cocos2d-x.org
 Copyright (c) 2011      Zynga Inc.
 Copyright (c) 2013-2016 Chukong Technologies Inc.
 Copyright (c) 2017-2018 Xiamen Yaji Software Co., Ltd.
-Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
+Copyright (c) 2019-present Simdsoft Limited.
 
 https://axmol.dev/
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
+SPDX-License-Identifier: MIT
 ****************************************************************************/
 
 #pragma once
 
 #include "axmol/2d/Action.h"
-#include "axmol/base/Vector.h"
 #include "axmol/base/Object.h"
+#include "axmol/base/RefPtr.h"
+#include "axmol/base/TargetWavePool.h"
+#include "axmol/base/Vector.h"
 
 namespace ax
 {
 
+/**
+ * @cond
+ */
 struct ActionHandle
 {
-    Vector<Action*> actions;
-    int actionIndex;
-    Action* currentAction;
-    bool currentActionSalvaged;
-    bool paused;
+    struct Entry
+    {
+        RefPtr<Action> action;
+        uint32_t wave = 0;  // First batch in which this action can run.
+    };
+
+    static constexpr uint32_t kInvalidIndex = ~0u;
+
+    Node* target = nullptr;
+    std::vector<Entry> actions;
+    Action* currentAction      = nullptr;
+    int actionIndex            = 0;
+    uint32_t prev              = kInvalidIndex;
+    uint32_t next              = kInvalidIndex;
+    bool currentActionSalvaged = false;
+    bool paused                = false;
+    bool wavePending           = false;  // This slot is already queued for the next batch.
+
+    ActionHandle()                                   = default;
+    ActionHandle(const ActionHandle&)                = delete;
+    ActionHandle& operator=(const ActionHandle&)     = delete;
+    ActionHandle(ActionHandle&&) noexcept            = default;
+    ActionHandle& operator=(ActionHandle&&) noexcept = default;
 };
+/**
+ * @endcond
+ */
 
 /**
  * @addtogroup actions
@@ -193,21 +203,22 @@ public:
     virtual void update(float dt);
 
 protected:
-    // declared in ActionManager.m
-    void removeTargetActionHandle(std::unordered_map<Node*, ActionHandle>::iterator& actionIt);
+    using TargetPool                        = TargetWavePool<Node, ActionHandle>;
+    static constexpr uint32_t kInvalidIndex = TargetPool::kInvalidIndex;
 
-    void removeActionAtIndex(ssize_t index,
-                             ActionHandle& element,
-                             std::unordered_map<Node*, ActionHandle>::iterator actionIt);
-
+    void retireTargetSlot(uint32_t slotIdx);
+    bool removeActionAtIndex(ssize_t index, uint32_t slotIdx);
     void reserveActionCapacity(ActionHandle& element);
-
-    void eraseTargetActionHandle(std::unordered_map<Node*, ActionHandle>::iterator& actionIt);
+    void stepTargetSlot(uint32_t slotIdx, float dt, uint32_t execWave, bool exactWave);
+    void releaseDeferredNodes();
 
 protected:
-    std::unordered_map<Node*, ActionHandle> _targets;
-    ActionHandle* _currentTarget;
-    bool _currentTargetSalvaged;
+    TargetPool _targets;
+    tlx::pod_vector<Node*> _deferredReleaseNodes;
+
+private:
+    template <class MatchFn>
+    void removeActionsMatching(Node* target, const MatchFn& matchFn, bool onlyFirst = false);
 };
 
 // end of actions group
