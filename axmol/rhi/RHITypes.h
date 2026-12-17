@@ -245,7 +245,9 @@ enum class BlendOp : uint32_t
 {
     ADD,
     SUBTRACT,
-    REVERSE_SUBTRACT
+    REVERSE_SUBTRACT,
+    MIN,
+    MAX
 };
 
 enum class BlendFactor : uint32_t

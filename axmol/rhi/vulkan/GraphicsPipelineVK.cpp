@@ -34,6 +34,10 @@ static inline VkBlendOp toVkBlendOp(BlendOp op)
         return VK_BLEND_OP_SUBTRACT;
     case BlendOp::REVERSE_SUBTRACT:
         return VK_BLEND_OP_REVERSE_SUBTRACT;
+    case BlendOp::MIN:
+        return VK_BLEND_OP_MIN;
+    case BlendOp::MAX:
+        return VK_BLEND_OP_MAX;
     }
     return VK_BLEND_OP_ADD;
 }

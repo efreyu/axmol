@@ -131,6 +131,10 @@ static MTLBlendOperation toMTLBlendOp(BlendOp operation)
         return MTLBlendOperationSubtract;
     case BlendOp::REVERSE_SUBTRACT:
         return MTLBlendOperationReverseSubtract;
+    case BlendOp::MIN:
+        return MTLBlendOperationMin;
+    case BlendOp::MAX:
+        return MTLBlendOperationMax;
     default:
         return MTLBlendOperationAdd;
     }

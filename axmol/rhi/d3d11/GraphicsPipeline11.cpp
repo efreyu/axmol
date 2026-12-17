@@ -21,6 +21,10 @@ static D3D11_BLEND_OP toD3DBlendOp(BlendOp op)
         return D3D11_BLEND_OP_SUBTRACT;
     case BlendOp::REVERSE_SUBTRACT:
         return D3D11_BLEND_OP_REV_SUBTRACT;
+    case BlendOp::MIN:
+        return D3D11_BLEND_OP_MIN;
+    case BlendOp::MAX:
+        return D3D11_BLEND_OP_MAX;
     default:
         return D3D11_BLEND_OP_ADD;
     }

@@ -299,6 +299,12 @@ GLenum UtilsGL::toGLBlendOp(BlendOp blendOp)
     case BlendOp::REVERSE_SUBTRACT:
         ret = GL_FUNC_REVERSE_SUBTRACT;
         break;
+    case BlendOp::MIN:
+        ret = GL_MIN;
+        break;
+    case BlendOp::MAX:
+        ret = GL_MAX;
+        break;
     default:
         break;
     }
