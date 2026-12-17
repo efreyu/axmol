@@ -40,7 +40,9 @@ static constexpr D3D12_BLEND kBlendFactorMap[] = {
 static const D3D12_BLEND_OP kBlendOpMap[] = {
     D3D12_BLEND_OP_ADD,          // ADD
     D3D12_BLEND_OP_SUBTRACT,     // SUBTRACT
-    D3D12_BLEND_OP_REV_SUBTRACT  // REVERSE_SUBTRACT
+    D3D12_BLEND_OP_REV_SUBTRACT, // REVERSE_SUBTRACT
+    D3D12_BLEND_OP_MIN,
+    D3D12_BLEND_OP_MAX
 };
 
 static constexpr bool kBlendFactorColorValid[] = {true, true, true, true, true, true, true,
