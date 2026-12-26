@@ -519,6 +519,26 @@ elseif(WINRT)
   target_link_options(${APP_NAME} PRIVATE "/pdbpagesize:32768")
 endif()
 
+# This fix was needed for macos support with early alpha version of Axmol v3
+if(APPLE AND NOT XCODE)
+  set(SOFT_OAL_FW "${CMAKE_BINARY_DIR}/engine/3rdparty/openal/soft_oal.framework")
+
+  set_target_properties(${APP_NAME} PROPERTIES
+          MACOSX_BUNDLE TRUE
+          BUILD_RPATH "@executable_path/../Frameworks"
+          INSTALL_RPATH "@executable_path/../Frameworks"
+  )
+
+  add_custom_command(TARGET ${APP_NAME} POST_BUILD
+          COMMAND ${CMAKE_COMMAND} -E make_directory
+          "$<TARGET_BUNDLE_CONTENT_DIR:${APP_NAME}>/Frameworks"
+          COMMAND ${CMAKE_COMMAND} -E copy_directory
+          "${SOFT_OAL_FW}"
+          "$<TARGET_BUNDLE_CONTENT_DIR:${APP_NAME}>/Frameworks/soft_oal.framework"
+          VERBATIM
+  )
+endif()
+
 if((NOT IOS) AND(NOT WINRT))
   message(STATUS "CMake precompile headers for ${APP_NAME}")
   target_precompile_headers(${APP_NAME} PRIVATE
